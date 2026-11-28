@@ -1,5 +1,7 @@
 # Fila de Atendimento
 
+**Navegação** · [Funcionalidades](#funcionalidades) · [Executar](#executar) · [Validacao](#validacao) · [Código e estudo](docs/ENGENHARIA_REVERSA.md)
+
 MVP de senhas para pequenos balcoes de atendimento, implementado em **Go 1.26.11**, apenas com a biblioteca padrao.
 
 ## Funcionalidades
@@ -206,3 +208,9 @@ recursos: outra requisicao pode mudar a fila antes de um commit posterior.
 Confira o [roteiro de validação e próximos incrementos](docs/GUIA_DE_VALIDACAO.md) para revisar a implementação e os critérios de qualidade antes de mudanças futuras.
 
 As APIs de consulta e relatórios exigem inteiros decimais canônicos para `offset`, `limit`, `from_id` e `to_id`; notação científica, sinais `+`, zeros à esquerda e parâmetros vazios são rejeitados com erro de cliente. Os limites de paginação continuam inalterados.
+
+## Código e roteiro de estudo
+
+Como preservar ordem e estado se dois balcões tentarem chamar a mesma senha? O [guia de engenharia reversa](docs/ENGENHARIA_REVERSA.md) reúne o mapa dos módulos e uma pergunta técnica baseada no projeto.
+
+Mantido por [João Junior](https://github.com/juniordev830).
