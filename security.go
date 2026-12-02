@@ -6,7 +6,30 @@ import (
     "net"
     "net/http"
     "strings"
+    "unicode"
+    "unicode/utf8"
 )
+
+// validateAPIToken rejects short, low-diversity and whitespace-containing credentials.
+func validateAPIToken(token string) error {
+    if token == "" {
+        return nil
+    }
+    if !utf8.ValidString(token) || utf8.RuneCountInString(token) < 32 {
+        return errors.New("API_TOKEN deve ter pelo menos 32 caracteres aleatorios")
+    }
+    unique := make(map[rune]struct{})
+    for _, character := range token {
+        if unicode.IsSpace(character) || unicode.IsControl(character) {
+            return errors.New("API_TOKEN nao pode conter espacos ou caracteres de controle")
+        }
+        unique[character] = struct{}{}
+    }
+    if len(unique) < 12 {
+        return errors.New("API_TOKEN deve conter pelo menos 12 caracteres distintos")
+    }
+    return nil
+}
 
 // validateBindAddress prevents accidental public exposure of unauthenticated
 // state-changing endpoints. Token-authenticated deployments still require TLS.

@@ -190,6 +190,7 @@ func main() {
 	if addr == "" { addr = "127.0.0.1:8080" }
 	token := os.Getenv("API_TOKEN")
 	certFile, keyFile := os.Getenv("TLS_CERT_FILE"), os.Getenv("TLS_KEY_FILE")
+	if err := validateAPIToken(token); err != nil { log.Fatal(err) }
 	if err := validateBindAddress(addr, token); err != nil { log.Fatal(err) }
 	if err := validateTLSConfig(addr, certFile, keyFile); err != nil { log.Fatal(err) }
 
