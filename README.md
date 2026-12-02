@@ -98,7 +98,7 @@ Os testes cobrem transicoes de estado, concorrencia com detector de race, snapsh
 
 ## Autenticacao opcional e exposicao de rede
 
-Por padrao, a API continua sem autenticacao somente em loopback. Para desenvolvimento local com autenticacao, configure `API_TOKEN` no seu ambiente e mantenha o endereco padrao.
+Por padrao, a API continua sem autenticacao somente em loopback. Quando `API_TOKEN` for configurado, use um segredo aleatorio com pelo menos 32 caracteres e diversidade de caracteres. Gere-o com `openssl rand -hex 32` e mantenha-o fora do Git. Para desenvolvimento local com autenticacao, configure o token no ambiente e mantenha o endereco padrao.
 
 ```bash
 go run .
