@@ -14,8 +14,10 @@ func TestValidateAPITokenStrength(t *testing.T) {
 		{name: "optional token for loopback mode", token: "", valid: true},
 		{name: "short token", token: "x", valid: false},
 		{name: "31 characters", token: strings.Repeat("a", 31), valid: false},
-		{name: "32 characters", token: strings.Repeat("a", 32), valid: true},
-		{name: "generated hex token", token: strings.Repeat("a1", 32), valid: true},
+		{name: "32 distinct characters", token: "abcdefghijklmnopqrstuvwxyzABCDEF", valid: true},
+		{name: "generated hex token", token: "0123456789abcdef0123456789abcdef", valid: true},
+		{name: "repeated characters", token: strings.Repeat("a", 32), valid: false},
+		{name: "whitespace", token: strings.Repeat("a", 15) + " " + strings.Repeat("b", 16), valid: false},
 	}
 
 	for _, tc := range cases {
