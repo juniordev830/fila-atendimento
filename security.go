@@ -24,8 +24,8 @@ func validateAPIToken(token string) error {
         }
         unique[character] = struct{}{}
     }
-    if len(unique) < 8 {
-        return errors.New("API_TOKEN deve conter pelo menos 8 caracteres distintos")
+    if len(unique) < 12 {
+        return errors.New("API_TOKEN deve conter pelo menos 12 caracteres distintos")
     }
     return nil
 }
