@@ -17,6 +17,7 @@ func TestValidateAPITokenStrength(t *testing.T) {
 		{name: "32 distinct characters", token: "abcdefghijklmnopqrstuvwxyzABCDEF", valid: true},
 		{name: "generated hex token", token: "0123456789abcdef0123456789abcdef", valid: true},
 		{name: "repeated characters", token: strings.Repeat("a", 32), valid: false},
+		{name: "only eight distinct characters", token: strings.Repeat("abcdefgh", 4), valid: false},
 		{name: "whitespace", token: strings.Repeat("a", 15) + " " + strings.Repeat("b", 16), valid: false},
 	}
 
