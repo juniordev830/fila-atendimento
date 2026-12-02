@@ -7,6 +7,7 @@ import (
     "net/http"
     "strings"
     "unicode"
+    "unicode/utf8"
 )
 
 // validateAPIToken rejects short, low-diversity and whitespace-containing credentials.
@@ -14,7 +15,7 @@ func validateAPIToken(token string) error {
     if token == "" {
         return nil
     }
-    if len(token) < 32 {
+    if !utf8.ValidString(token) || utf8.RuneCountInString(token) < 32 {
         return errors.New("API_TOKEN deve ter pelo menos 32 caracteres aleatorios")
     }
     unique := make(map[rune]struct{})
