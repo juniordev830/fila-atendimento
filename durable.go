@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"sync"
 )
 
@@ -29,9 +30,17 @@ func openDurableQueue(path string) (*Queue, error) {
 	return queue, nil
 }
 
-// durableHandler stages every POST on a private copy. It publishes the state
-// only after the snapshot was atomically written and synced. The write lock
-// serializes concurrent requests (including batch operations) in one process.
+// changedQueueState compares the staged result to the published snapshot.
+// The caller serializes writes and staged is not accessible to other requests.
+func changedQueueState(live, staged *Queue) bool {
+	live.mu.Lock()
+	defer live.mu.Unlock()
+	return live.nextID != staged.nextID || !slices.Equal(live.items, staged.items)
+}
+
+// durableHandler stages every POST on a private copy. It publishes a state
+// change only after the snapshot was atomically written and synced. The write
+// lock serializes concurrent requests (including batch operations) in one process.
 // Run a single server instance per QUEUE_FILE; cross-process locking is not
 // implemented.
 func durableHandler(queue *Queue, token, path string) http.Handler {
@@ -59,7 +68,7 @@ func durableHandler(queue *Queue, token, path string) http.Handler {
 
 		recorder := httptest.NewRecorder()
 		secureHandler(staged, token).ServeHTTP(recorder, r)
-		if recorder.Code >= 200 && recorder.Code < 300 {
+		if recorder.Code >= 200 && recorder.Code < 300 && changedQueueState(queue, staged) {
 			if err := staged.SaveSnapshotFile(path); err != nil {
 				respond(w, http.StatusServiceUnavailable, map[string]string{"erro": "falha ao persistir a operacao"})
 				return
