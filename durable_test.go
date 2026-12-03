@@ -190,3 +190,35 @@ func TestDurableQueueRejectsStateThatCannotBeRestored(t *testing.T) {
 		t.Fatalf("recovered queue size is %d", got)
 	}
 }
+
+func TestDryRunDoesNotNeedWritableSnapshot(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "online")
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "queue.json")
+	queue, err := openDurableQueue(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := durableHandler(queue, "", path)
+
+	// Retain an in-memory queue while the backing directory is unavailable.
+	if err := os.Rename(dir, dir+"-offline"); err != nil {
+		t.Fatal(err)
+	}
+
+	simulation := persistentRequest(handler, http.MethodPost, "/tickets/batch",
+		`{"dry_run":true,"actions":[{"op":"issue"}]}`, "")
+	if simulation.Code != http.StatusOK {
+		t.Fatalf("dry-run must not depend on disk: got HTTP %d (%s)", simulation.Code, simulation.Body)
+	}
+	write := persistentRequest(handler, http.MethodPost, "/tickets/batch",
+		`{"actions":[{"op":"issue"}]}`, "")
+	if write.Code != http.StatusServiceUnavailable {
+		t.Fatalf("real change must still depend on disk: got HTTP %d (%s)", write.Code, write.Body)
+	}
+	if queue.nextID != 1 || len(queue.Snapshot()) != 0 {
+		t.Fatal("simulation or failed write changed the live queue")
+	}
+}
