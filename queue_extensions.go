@@ -171,6 +171,10 @@ const maxSnapshotTickets = 100_000
 func (q *Queue) ExportSnapshot() ([]byte, error) {
     q.mu.Lock()
     defer q.mu.Unlock()
+    // Never write a counter that RestoreQueue would reject on restart.
+    if q.nextID < 1 {
+        return nil, errors.New("sequencia de senhas invalida para snapshot")
+    }
     if len(q.items) > maxSnapshotTickets {
         return nil, errors.New("snapshot excede 100000 senhas")
     }

@@ -141,6 +141,11 @@ QUEUE_FILE=./data/fila.json go run .
 - Use **apenas uma instancia do servidor por arquivo**. Nao ha travamento entre processos, replicacao, recuperacao de disco corrompido ou armazenamento em banco de dados. Arquivos precisam ficar em volume persistente, com permissao restrita e backups fora do host.
 - Para acesso pela rede, configure `API_TOKEN`, HTTPS via proxy reverso e controles de operadores; um token compartilhado nao constitui autorizacao individual.
 
+Na emissão individual com persistência, se o próximo ID ultrapassar o
+limite numérico, a operação retorna HTTP 503 e preserva o último snapshot
+recuperável; o servidor não reinicia a numeração. Isso não altera o
+formato de backup nem o limite de um processo por arquivo.
+
 ## Relatorios operacionais (HTTP)
 
 Os relatorios analisam o **estado atual** das senhas, sem coletar dados pessoais ou inventar duracoes de atendimento. O mesmo mecanismo de Bearer protege todas as rotas quando `API_TOKEN` esta configurado.
