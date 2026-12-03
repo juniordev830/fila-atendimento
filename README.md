@@ -14,6 +14,9 @@ MVP de senhas para pequenos balcoes de atendimento, implementado em **Go 1.26.11
 
 ## Executar
 
+Use a versão do Go declarada em [go.mod](go.mod). O ponto de entrada é
+`main.go`; `durable.go` e `storage.go` organizam a persistência local.
+
 ```bash
 go run .
 ```
@@ -81,7 +84,7 @@ curl -X POST http://127.0.0.1:8080/requeue \
 curl http://127.0.0.1:8080/export > backup.json
 ```
 
-O metodo Go `RestoreQueue([]byte)` restaura um snapshot validado (versao 1), preservando a sequencia de senhas e impedindo guiches ativos duplicados. A importacao nao e disponibilizada por HTTP: ela deve ser integrada apenas a um procedimento administrativo controlado. O snapshot **nao e persistido automaticamente**; a memoria do processo continua sendo a fonte de verdade.
+O metodo Go `RestoreQueue([]byte)` restaura um snapshot validado (versao 1), preservando a sequencia de senhas e impedindo guiches ativos duplicados. A importacao nao e disponibilizada por HTTP: ela deve ser integrada apenas a um procedimento administrativo controlado. Sem `QUEUE_FILE`, o snapshot é manual e a memória é a fonte de verdade. Com `QUEUE_FILE`, alterações confirmadas são persistidas conforme descrito em [Persistência automática e recuperação](#persistencia-automatica-e-recuperacao), sem expor importação por HTTP.
 
 ### Invariantes e seguranca
 
@@ -135,8 +138,8 @@ QUEUE_FILE=./data/fila.json go run .
 
 - Na primeira inicializacao, o arquivo e criado com permissao `0600` e fila vazia; em reinicios, a mesma fila e recuperada.
 - Um arquivo ausente e inicializado; arquivo corrompido ou inacessivel **impede a inicializacao** (a contagem nunca recomeça silenciosamente).
-- POSTs sao processados de maneira sequencial e sobre uma copia isolada. Se a gravacao falhar, a API responde **503** e nao modifica a fila em memoria; pedidos invalidos nao sao persistidos.
-- O modo `dry_run` de lotes nao altera senhas nem consome IDs.
+- POSTs são processados sequencialmente sobre uma cópia isolada. Apenas operações que alteram a fila gravam o snapshot. Se essa gravação falhar, a API responde **503** sem publicar a cópia em memória; pedidos inválidos não são persistidos.
+- O modo `dry_run` de lotes não altera senhas, não consome IDs e não grava o snapshot.
 - Para backup, copie `data/fila.json` para local privado; para restaurar, pare o servidor e substitua o arquivo pelo backup validado antes de iniciar novamente. O JSON salvo e um snapshot completo, sem nomes ou documentos de clientes.
 - Use **apenas uma instancia do servidor por arquivo**. Nao ha travamento entre processos, replicacao, recuperacao de disco corrompido ou armazenamento em banco de dados. Arquivos precisam ficar em volume persistente, com permissao restrita e backups fora do host.
 - Para acesso pela rede, configure `API_TOKEN`, HTTPS via proxy reverso e controles de operadores; um token compartilhado nao constitui autorizacao individual.
@@ -198,10 +201,12 @@ guiches vazios, nomes de guiche acima de 64 caracteres Unicode e controles.
 O corpo HTTP e limitado a 32 KiB. A autenticacao Bearer existente tambem
 protege a rota, exceto em modo local sem token.
 
-**Limites:** a transacao e atomica apenas na memoria de um processo. Nao
-implementa idempotencia entre requisicoes, historico de eventos, persistencia
-transacional nem coordenacao entre instancias. O modo de simulacao nao reserva
-recursos: outra requisicao pode mudar a fila antes de um commit posterior.
+**Limites:** o lote é atômico dentro de um processo. Com `QUEUE_FILE`, o
+estado final do lote é gravado antes da resposta de sucesso. Sem
+`QUEUE_FILE`, a atomicidade é apenas em memória. Não há idempotência entre
+requisições, trilha de eventos nem coordenação entre instâncias. A simulação
+não grava e não reserva recursos: outra requisição pode mudar a fila antes
+de uma confirmação posterior.
 
 ## Documentação técnica
 
