@@ -150,14 +150,23 @@ func (q *Queue) Page(status string, offset, limit int) (map[string]any, error) {
     defer q.mu.Unlock()
     items := make([]Ticket, 0, limit)
     total := 0
-    for _, ticket := range q.items {
-        if status != "" && ticket.Status != status {
-            continue
+    if status == "" {
+        // With no filter the total is already known and only the page is copied.
+        total = len(q.items)
+        if offset < total {
+            end := offset + min(limit, total-offset)
+            items = append(items, q.items[offset:end]...)
         }
-        if total >= offset && len(items) < limit {
-            items = append(items, ticket)
+    } else {
+        for _, ticket := range q.items {
+            if ticket.Status != status {
+                continue
+            }
+            if total >= offset && len(items) < limit {
+                items = append(items, ticket)
+            }
+            total++
         }
-        total++
     }
     return map[string]any{
         "items": items, "total": total, "offset": offset,
