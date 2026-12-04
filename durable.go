@@ -30,6 +30,26 @@ func openDurableQueue(path string) (*Queue, error) {
 	return queue, nil
 }
 
+// openStartupQueue keeps first-run initialization as the default. A deployed
+// queue can instead require an existing snapshot and refuse to reuse IDs.
+func openStartupQueue(path, requireExisting string) (*Queue, error) {
+	switch requireExisting {
+	case "", "0":
+		return openDurableQueue(path)
+	case "1":
+		if path == "" {
+			return nil, errors.New("QUEUE_REQUIRE_EXISTING=1 exige QUEUE_FILE")
+		}
+		queue, err := LoadSnapshotFile(path)
+		if err != nil {
+			return nil, fmt.Errorf("QUEUE_REQUIRE_EXISTING=1: recuperar snapshot existente: %w", err)
+		}
+		return queue, nil
+	default:
+		return nil, errors.New("QUEUE_REQUIRE_EXISTING deve ser 0 ou 1")
+	}
+}
+
 // changedQueueState compares the staged result to the published snapshot.
 // The caller serializes writes and staged is not accessible to other requests.
 func changedQueueState(live, staged *Queue) bool {
