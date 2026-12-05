@@ -196,9 +196,10 @@ func main() {
 
 	queue := NewQueue()
 	handler := secureHandler(queue, token)
-	if path := os.Getenv("QUEUE_FILE"); path != "" {
+	path, requireExisting := os.Getenv("QUEUE_FILE"), os.Getenv("QUEUE_REQUIRE_EXISTING")
+	if path != "" || (requireExisting != "" && requireExisting != "0") {
 		var err error
-		queue, err = openDurableQueue(path)
+		queue, err = openStartupQueue(path, requireExisting)
 		if err != nil { log.Fatal(err) }
 		handler = durableHandler(queue, token, path)
 		log.Print("persistencia ativada: operacoes confirmadas somente apos salvar snapshot")

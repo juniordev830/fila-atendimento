@@ -137,7 +137,8 @@ QUEUE_FILE=./data/fila.json go run .
 ```
 
 - Na primeira inicializacao, o arquivo e criado com permissao `0600` e fila vazia; em reinicios, a mesma fila e recuperada.
-- Um arquivo ausente e inicializado; arquivo corrompido ou inacessivel **impede a inicializacao** (a contagem nunca recomeça silenciosamente).
+- Por padrão, um arquivo ausente cria uma fila vazia. Arquivos corrompidos ou inacessíveis impedem a inicialização.
+- Depois de criar e conferir o primeiro snapshot, configure `QUEUE_REQUIRE_EXISTING=1` nos reinícios. Se o arquivo sumir (por exemplo, por volume não montado ou caminho errado), o servidor não inicia nem cria uma fila nova. Esse modo exige `QUEUE_FILE`. Use `0` ou deixe a variável ausente apenas quando quiser manter o comportamento padrão.
 - POSTs são processados sequencialmente sobre uma cópia isolada. Apenas operações que alteram a fila gravam o snapshot. Se essa gravação falhar, a API responde **503** sem publicar a cópia em memória; pedidos inválidos não são persistidos.
 - O modo `dry_run` de lotes não altera senhas, não consome IDs e não grava o snapshot.
 - Para backup, copie `data/fila.json` para local privado; para restaurar, pare o servidor e substitua o arquivo pelo backup validado antes de iniciar novamente. O JSON salvo e um snapshot completo, sem nomes ou documentos de clientes.
