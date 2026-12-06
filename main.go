@@ -186,6 +186,9 @@ func newHTTPServer(addr string, handler http.Handler) *http.Server {
 }
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "--check-snapshot" {
+		os.Exit(checkSnapshotCommand(os.Args[2:], os.Stdout, os.Stderr))
+	}
 	addr := os.Getenv("ADDR")
 	if addr == "" { addr = "127.0.0.1:8080" }
 	token := os.Getenv("API_TOKEN")
