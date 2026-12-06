@@ -142,6 +142,7 @@ QUEUE_FILE=./data/fila.json go run .
 - POSTs são processados sequencialmente sobre uma cópia isolada. Apenas operações que alteram a fila gravam o snapshot. Se essa gravação falhar, a API responde **503** sem publicar a cópia em memória; pedidos inválidos não são persistidos.
 - O modo `dry_run` de lotes não altera senhas, não consome IDs e não grava o snapshot.
 - Para backup, copie `data/fila.json` para local privado; para restaurar, pare o servidor e substitua o arquivo pelo backup validado antes de iniciar novamente. O JSON salvo e um snapshot completo, sem nomes ou documentos de clientes.
+- Antes de restaurar um backup, rode `go run . --check-snapshot caminho/backup.json`. O comando só valida o arquivo, não inicia o servidor nem altera a fila. Veja a [especificação](docs/specs/verificar-backup.md).
 - Use **apenas uma instancia do servidor por arquivo**. Nao ha travamento entre processos, replicacao, recuperacao de disco corrompido ou armazenamento em banco de dados. Arquivos precisam ficar em volume persistente, com permissao restrita e backups fora do host.
 - Para acesso pela rede, configure `API_TOKEN`, HTTPS via proxy reverso e controles de operadores; um token compartilhado nao constitui autorizacao individual.
 
