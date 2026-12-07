@@ -14,10 +14,13 @@ func TestValidateBindAddress(t *testing.T) {
     }{
         {"127.0.0.1:8080", "", true},
         {"localhost:8080", "", true},
+        {"LOCALHOST:8080", "", true},
+        {"LocalHost:8080", "", true},
         {"[::1]:8080", "", true},
         {"0.0.0.0:8080", "", false},
         {":8080", "", false},
         {"192.168.1.10:8080", "", false},
+        {"public.example:8080", "", false},
         {"[::]:8080", "", false},
         {"0.0.0.0:8080", "secret", true},
         {"invalid-address", "secret", false},
