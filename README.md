@@ -148,6 +148,7 @@ QUEUE_FILE=./data/fila.json go run .
 - O modo `dry_run` de lotes não altera senhas, não consome IDs e não grava o snapshot.
 - Para backup, copie `data/fila.json` para local privado; para restaurar, pare o servidor e substitua o arquivo pelo backup validado antes de iniciar novamente. O JSON salvo e um snapshot completo, sem nomes ou documentos de clientes.
 - Antes de restaurar um backup, rode `go run . --check-snapshot caminho/backup.json`. O comando só valida o arquivo, não inicia o servidor nem altera a fila. Veja a [especificação](docs/specs/verificar-backup.md).
+- Se o snapshot atual ainda estiver íntegro, com o servidor parado, compare o backup da mesma fila com `go run . --check-snapshot caminho/backup.json --against-current data/fila.json`. Um backup com sequência menor é recusado sem alterar arquivos. Isso não compara os estados completos nem substitui um procedimento de recuperação. Veja os [critérios de comparação](docs/specs/comparar-sequencia-backup.md).
 - Use **apenas uma instancia do servidor por arquivo**. Nao ha travamento entre processos, replicacao, recuperacao de disco corrompido ou armazenamento em banco de dados. Arquivos precisam ficar em volume persistente, com permissao restrita e backups fora do host.
 - Para acesso pela rede, configure `API_TOKEN`, HTTPS via proxy reverso e controles de operadores; um token compartilhado nao constitui autorizacao individual.
 
