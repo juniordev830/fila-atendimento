@@ -68,6 +68,14 @@ func (q *Queue) Call(desk string) (Ticket, error) {
 }
 
 func (q *Queue) Resolve(id int, outcome string) (Ticket, error) {
+	return q.resolve(id, outcome, nil)
+}
+
+func (q *Queue) resolve(id int, outcome string, expectedDesk *string) (Ticket, error) {
+	desk, err := normalizeExpectedDesk(expectedDesk)
+	if err != nil {
+		return Ticket{}, err
+	}
 	if outcome != "completed" && outcome != "absent" {
 		return Ticket{}, ErrBadOutcome
 	}
@@ -77,6 +85,9 @@ func (q *Queue) Resolve(id int, outcome string) (Ticket, error) {
 		if q.items[i].ID == id {
 			if q.items[i].Status != "called" {
 				return Ticket{}, ErrNotCalled
+			}
+			if desk != "" && desk != q.items[i].Desk {
+				return Ticket{}, ErrDeskMismatch
 			}
 			q.items[i].Status = outcome
 			return q.items[i], nil
@@ -159,16 +170,17 @@ func newHandler(q *Queue) http.Handler {
 	mux.HandleFunc("/resolve", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost { badMethod(w); return }
 		var input struct {
-			ID     int    `json:"id"`
-			Status string `json:"status"`
+			ID           int     `json:"id"`
+			Status       string  `json:"status"`
+			ExpectedDesk *string `json:"expected_desk"`
 		}
 		if err := readObject(r, &input); err != nil {
 			respond(w, http.StatusBadRequest, map[string]string{"erro": "JSON invalido"}); return
 		}
-		ticket, err := q.Resolve(input.ID, input.Status)
+		ticket, err := q.resolve(input.ID, input.Status, input.ExpectedDesk)
 		if err != nil {
 			code := http.StatusConflict
-			if errors.Is(err, ErrBadOutcome) || input.ID <= 0 { code = http.StatusBadRequest }
+			if errors.Is(err, ErrBadOutcome) || errors.Is(err, ErrInvalidDesk) || input.ID <= 0 { code = http.StatusBadRequest }
 			respond(w, code, map[string]string{"erro": err.Error()}); return
 		}
 		respond(w, http.StatusOK, ticket)
