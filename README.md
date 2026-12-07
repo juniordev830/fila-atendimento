@@ -31,7 +31,12 @@ curl -X POST http://127.0.0.1:8080/resolve   -H 'Content-Type: application/json'
 curl http://127.0.0.1:8080/tickets
 ```
 
-Em `/resolve`, status permitido: `completed` ou `absent`. Chamadas invalidas retornam 400, e conflitos de estado retornam 409.
+Em `/resolve`, status permitido: `completed` ou `absent`. Envie opcionalmente
+`"expected_desk":"guiche-1"` para confirmar que a senha ainda está no guichê
+exibido antes de encerrar. Se ela tiver sido transferida para outro guichê,
+a API retorna HTTP 409 sem mudar a fila. O nome usa a mesma validação de
+`/call`; um nome inválido retorna HTTP 400. Sem esse campo, o comportamento
+anterior permanece igual.
 
 Nomes de guichê em `/call` e `/transfer` são normalizados (espaços nas extremidades removidos) e devem conter **1 a 64 caracteres Unicode, sem caracteres de controle**. A validação é a mesma das operações em lote: nomes inválidos retornam HTTP 400 sem chamar ou transferir senhas. Conflitos legítimos de ocupação continuam retornando 409. Objetos JSON de entrada são limitados a **2.048 bytes**, com rejeição explícita de qualquer conteúdo excedente (incluindo espaços após o objeto); requisições recusadas não modificam a fila.
 
@@ -198,7 +203,7 @@ campos/operacoes invalidos retornam HTTP 400.
 | --- | --- | --- |
 | `issue` | `op` | Emite uma nova senha |
 | `call` | `desk` | Guiche livre e senha aguardando |
-| `resolve` | `id`, `status` | Senha chamada; `completed` ou `absent` |
+| `resolve` | `id`, `status` | Senha chamada; `completed` ou `absent`; `expected_desk` opcional |
 | `cancel` | `id` | Senha ainda aguardando |
 | `requeue` | `id` | Senha em atendimento |
 | `transfer` | `id`, `source`, `destination` | Guiche de origem correto e destino livre |

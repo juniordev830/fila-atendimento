@@ -29,6 +29,7 @@ type BatchAction struct {
     Op string `json:"op"`
     ID int `json:"id,omitempty"`
     Desk string `json:"desk,omitempty"`
+    ExpectedDesk *string `json:"expected_desk,omitempty"`
     Source string `json:"source,omitempty"`
     Destination string `json:"destination,omitempty"`
     Status string `json:"status,omitempty"`
@@ -67,7 +68,22 @@ func validDeskName(name string) bool {
     return true
 }
 
+// A missing expected desk keeps the original resolution behavior. An explicit
+// name uses the same normalization as call and transfer.
+func normalizeExpectedDesk(raw *string) (string, error) {
+    if raw == nil { return "", nil }
+    desk := strings.TrimSpace(*raw)
+    if !validDeskName(desk) { return "", ErrInvalidDesk }
+    return desk, nil
+}
+
 func validateBatchAction(action BatchAction) (BatchAction, error) {
+    if action.ExpectedDesk != nil {
+        if action.Op != "resolve" { return BatchAction{}, ErrInvalidBatchAction }
+        desk, err := normalizeExpectedDesk(action.ExpectedDesk)
+        if err != nil { return BatchAction{}, ErrInvalidBatchAction }
+        action.ExpectedDesk = &desk
+    }
     action.Desk = strings.TrimSpace(action.Desk)
     action.Source = strings.TrimSpace(action.Source)
     action.Destination = strings.TrimSpace(action.Destination)
@@ -139,6 +155,7 @@ func applyBatchAction(tickets *[]Ticket, nextID *int, action BatchAction) (Ticke
         switch action.Op {
         case "resolve":
             if ticket.Status != "called" { return Ticket{}, ErrNotCalled }
+            if action.ExpectedDesk != nil && ticket.Desk != *action.ExpectedDesk { return Ticket{}, ErrDeskMismatch }
             ticket.Status = action.Status
         case "cancel":
             if ticket.Status != "waiting" { return Ticket{}, ErrNotWaiting }
