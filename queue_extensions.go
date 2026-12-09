@@ -48,12 +48,23 @@ func (q *Queue) Cancel(id int) (Ticket, error) {
 // Requeue returns a called ticket to the waiting queue, freeing its desk.
 // Original issuance order is preserved because tickets remain ordered by ID.
 func (q *Queue) Requeue(id int) (Ticket, error) {
+    return q.requeue(id, nil)
+}
+
+func (q *Queue) requeue(id int, expectedDesk *string) (Ticket, error) {
+    desk, err := normalizeExpectedDesk(expectedDesk)
+    if err != nil {
+        return Ticket{}, err
+    }
     q.mu.Lock()
     defer q.mu.Unlock()
     for i := range q.items {
         if q.items[i].ID == id {
             if q.items[i].Status != "called" {
                 return Ticket{}, ErrNotCalled
+            }
+            if desk != "" && q.items[i].Desk != desk {
+                return Ticket{}, ErrDeskMismatch
             }
             q.items[i].Status = "waiting"
             q.items[i].Desk = ""
@@ -339,13 +350,18 @@ func withAdvancedRoutes(q *Queue, mux *http.ServeMux) http.Handler {
     })
     mux.HandleFunc("/requeue", func(w http.ResponseWriter, r *http.Request) {
         if r.Method != http.MethodPost { badMethod(w); return }
-        var input struct { ID int `json:"id"` }
+        var input struct {
+            ID int `json:"id"`
+            ExpectedDesk *string `json:"expected_desk"`
+        }
         if err := readObject(r, &input); err != nil || input.ID < 1 {
             respond(w, http.StatusBadRequest, map[string]string{"erro": "id ou JSON invalido"}); return
         }
-        ticket, err := q.Requeue(input.ID)
+        ticket, err := q.requeue(input.ID, input.ExpectedDesk)
         if err != nil {
-            respond(w, http.StatusConflict, map[string]string{"erro": err.Error()}); return
+            code := http.StatusConflict
+            if errors.Is(err, ErrInvalidDesk) { code = http.StatusBadRequest }
+            respond(w, code, map[string]string{"erro": err.Error()}); return
         }
         respond(w, http.StatusOK, ticket)
     })

@@ -83,11 +83,13 @@ curl -X POST http://127.0.0.1:8080/transfer \
 
 # Devolver senha chamada para a fila, liberando o guiche
 curl -X POST http://127.0.0.1:8080/requeue \
-  -H 'Content-Type: application/json' -d '{"id":1}'
+  -H 'Content-Type: application/json' -d '{"id":1,"expected_desk":"guiche-2"}'
 
 # Exportar snapshot versionado (nao inclui dados pessoais)
 curl http://127.0.0.1:8080/export > backup.json
 ```
+
+Em `POST /requeue`, envie `expected_desk` com o guichê exibido no início da operação. Se a senha já estiver em outro guichê, a API responde HTTP 409 sem alterar a fila. Um nome inválido retorna HTTP 400. Clientes antigos que enviam apenas `id` mantêm o comportamento anterior. O campo não se aplica à ação `requeue` em lote.
 
 O metodo Go `RestoreQueue([]byte)` restaura um snapshot validado (versao 1), preservando a sequencia de senhas e impedindo guiches ativos duplicados. A importacao nao e disponibilizada por HTTP: ela deve ser integrada apenas a um procedimento administrativo controlado. Sem `QUEUE_FILE`, o snapshot é manual e a memória é a fonte de verdade. Com `QUEUE_FILE`, alterações confirmadas são persistidas conforme descrito em [Persistência automática e recuperação](#persistencia-automatica-e-recuperacao), sem expor importação por HTTP.
 
