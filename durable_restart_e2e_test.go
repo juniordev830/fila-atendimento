@@ -43,17 +43,61 @@ func TestDurableBinaryRestartsWithActiveDesk(t *testing.T) {
 		t.Fatalf("first call = %+v, want %+v", ticket, called)
 	}
 
+	var transferred Ticket
+	first.request(t, http.MethodPost, "/transfer",
+		`{"id":1,"source":"guiche-ficticio","destination":"guiche-destino"}`, http.StatusOK, &transferred)
+	called.Desk = "guiche-destino"
+	if transferred != called {
+		t.Fatalf("transfer = %+v, want %+v", transferred, called)
+	}
+	before, err := os.ReadFile(snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var failure map[string]string
+	first.request(t, http.MethodPost, "/requeue",
+		`{"id":1,"expected_desk":"guiche-ficticio"}`, http.StatusConflict, &failure)
+	if failure["erro"] != ErrDeskMismatch.Error() {
+		t.Fatalf("stale desk error = %q", failure["erro"])
+	}
+	first.request(t, http.MethodPost, "/requeue",
+		`{"id":1,"expected_desk":" "}`, http.StatusBadRequest, nil)
+	waiting := Ticket{ID: 2, Status: "waiting"}
+	first.expectTickets(t, called, waiting)
+	var position map[string]int
+	first.request(t, http.MethodGet, "/tickets/position?id=2", "", http.StatusOK, &position)
+	if position["position"] != 1 {
+		t.Fatalf("waiting ticket position = %d, want 1", position["position"])
+	}
+	after, err := os.ReadFile(snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(before, after) {
+		t.Fatal("rejected requests changed the persisted snapshot")
+	}
+
 	stop()
 	restarted, _ := startQueueProcess(t, binary, snapshot, "1")
-	waiting := Ticket{ID: 2, Status: "waiting"}
 	restarted.expectTickets(t, called, waiting)
-	restarted.request(t, http.MethodPost, "/call", `{"desk":"guiche-ficticio"}`, http.StatusConflict, nil)
+	restarted.request(t, http.MethodPost, "/call", `{"desk":"guiche-destino"}`, http.StatusConflict, nil)
 	restarted.expectTickets(t, called, waiting)
 
-	completed := Ticket{ID: 1, Status: "completed", Desk: desk}
+	var returned Ticket
+	restarted.request(t, http.MethodPost, "/requeue",
+		`{"id":1,"expected_desk":" guiche-destino "}`, http.StatusOK, &returned)
+	if want := (Ticket{ID: 1, Status: "waiting"}); returned != want {
+		t.Fatalf("checked return = %+v, want %+v", returned, want)
+	}
+	restarted.expectTickets(t, returned, waiting)
+	restarted.request(t, http.MethodPost, "/call", `{"desk":"guiche-destino"}`, http.StatusOK, &ticket)
+	if ticket != called {
+		t.Fatalf("call after return = %+v, want %+v", ticket, called)
+	}
+	completed := Ticket{ID: 1, Status: "completed", Desk: called.Desk}
 	ticket = Ticket{}
 	restarted.request(t, http.MethodPost, "/resolve",
-		`{"id":1,"status":"completed","expected_desk":"guiche-ficticio"}`, http.StatusOK, &ticket)
+		`{"id":1,"status":"completed","expected_desk":"guiche-destino"}`, http.StatusOK, &ticket)
 	if ticket != completed {
 		t.Fatalf("resolution = %+v, want %+v", ticket, completed)
 	}
