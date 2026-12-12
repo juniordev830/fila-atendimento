@@ -185,7 +185,12 @@ func (q *Queue) Page(status string, offset, limit int) (map[string]any, error) {
     }, nil
 }
 
-const maxSnapshotTickets = 100_000
+const (
+    maxSnapshotTickets = 100_000
+    maxSnapshotBytes = 5 * 1024 * 1024
+)
+
+var errSnapshotTooLarge = errors.New("snapshot excede 5 MiB")
 
 // ExportSnapshot emits a portable, versioned snapshot with the next ID.
 func (q *Queue) ExportSnapshot() ([]byte, error) {
@@ -198,15 +203,22 @@ func (q *Queue) ExportSnapshot() ([]byte, error) {
     if len(q.items) > maxSnapshotTickets {
         return nil, errors.New("snapshot excede 100000 senhas")
     }
-    return json.Marshal(map[string]any{
+    data, err := json.Marshal(map[string]any{
         "version": 1, "next_id": q.nextID, "tickets": q.items,
     })
+    if err != nil {
+        return nil, err
+    }
+    if len(data) > maxSnapshotBytes {
+        return nil, errSnapshotTooLarge
+    }
+    return data, nil
 }
 
 // RestoreQueue rejects malformed or inconsistent snapshots before exposing state.
 func RestoreQueue(data []byte) (*Queue, error) {
-    if len(data) > 5*1024*1024 {
-        return nil, errors.New("snapshot excede 5 MiB")
+    if len(data) > maxSnapshotBytes {
+        return nil, errSnapshotTooLarge
     }
     var envelope struct {
         Version int `json:"version"`
@@ -386,6 +398,9 @@ func withAdvancedRoutes(q *Queue, mux *http.ServeMux) http.Handler {
     mux.HandleFunc("/export", func(w http.ResponseWriter, r *http.Request) {
         if r.Method != http.MethodGet { badMethod(w); return }
         data, err := q.ExportSnapshot()
+        if errors.Is(err, errSnapshotTooLarge) {
+            respond(w, http.StatusUnprocessableEntity, map[string]string{"erro": err.Error()}); return
+        }
         if err != nil {
             respond(w, http.StatusInternalServerError, map[string]string{"erro": "erro ao exportar"}); return
         }
