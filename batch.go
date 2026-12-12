@@ -68,7 +68,7 @@ func validDeskName(name string) bool {
     return true
 }
 
-// A missing expected desk keeps the original resolution behavior. An explicit
+// A missing expected desk keeps the original operation behavior. An explicit
 // name uses the same normalization as call and transfer.
 func normalizeExpectedDesk(raw *string) (string, error) {
     if raw == nil { return "", nil }
@@ -79,7 +79,7 @@ func normalizeExpectedDesk(raw *string) (string, error) {
 
 func validateBatchAction(action BatchAction) (BatchAction, error) {
     if action.ExpectedDesk != nil {
-        if action.Op != "resolve" { return BatchAction{}, ErrInvalidBatchAction }
+        if action.Op != "resolve" && action.Op != "requeue" { return BatchAction{}, ErrInvalidBatchAction }
         desk, err := normalizeExpectedDesk(action.ExpectedDesk)
         if err != nil { return BatchAction{}, ErrInvalidBatchAction }
         action.ExpectedDesk = &desk
@@ -162,6 +162,7 @@ func applyBatchAction(tickets *[]Ticket, nextID *int, action BatchAction) (Ticke
             ticket.Status = "cancelled"
         case "requeue":
             if ticket.Status != "called" { return Ticket{}, ErrNotCalled }
+            if action.ExpectedDesk != nil && ticket.Desk != *action.ExpectedDesk { return Ticket{}, ErrDeskMismatch }
             ticket.Status = "waiting"
             ticket.Desk = ""
         case "transfer":

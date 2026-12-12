@@ -89,7 +89,7 @@ curl -X POST http://127.0.0.1:8080/requeue \
 curl http://127.0.0.1:8080/export > backup.json
 ```
 
-Em `POST /requeue`, envie `expected_desk` com o guichê exibido no início da operação. Se a senha já estiver em outro guichê, a API responde HTTP 409 sem alterar a fila. Um nome inválido retorna HTTP 400. Clientes antigos que enviam apenas `id` mantêm o comportamento anterior. O campo não se aplica à ação `requeue` em lote.
+Em `POST /requeue`, envie `expected_desk` com o guichê exibido no início da operação. Se a senha já estiver em outro guichê, a API responde HTTP 409 sem alterar a fila. Um nome inválido retorna HTTP 400. Clientes antigos que enviam apenas `id` mantêm o comportamento anterior.
 
 O metodo Go `RestoreQueue([]byte)` restaura um snapshot validado (versao 1), preservando a sequencia de senhas e impedindo guiches ativos duplicados. A importacao nao e disponibilizada por HTTP: ela deve ser integrada apenas a um procedimento administrativo controlado. Sem `QUEUE_FILE`, o snapshot é manual e a memória é a fonte de verdade. Com `QUEUE_FILE`, alterações confirmadas são persistidas conforme descrito em [Persistência automática e recuperação](#persistencia-automatica-e-recuperacao), sem expor importação por HTTP.
 
@@ -208,8 +208,10 @@ campos/operacoes invalidos retornam HTTP 400.
 | `call` | `desk` | Guiche livre e senha aguardando |
 | `resolve` | `id`, `status` | Senha chamada; `completed` ou `absent`; `expected_desk` opcional |
 | `cancel` | `id` | Senha ainda aguardando |
-| `requeue` | `id` | Senha em atendimento |
+| `requeue` | `id` | Senha em atendimento; `expected_desk` opcional |
 | `transfer` | `id`, `source`, `destination` | Guiche de origem correto e destino livre |
+
+Na ação `requeue` em lote, `expected_desk` é comparado com o guichê ao chegar nessa etapa. Se não corresponder, a API retorna HTTP 409 e desfaz o lote inteiro, inclusive emissões anteriores na mesma requisição. A mesma verificação se aplica a `dry_run`; sem o campo, o comportamento anterior é preservado.
 
 Campos nao utilizados sao rejeitados, assim como propriedades JSON desconhecidas,
 guiches vazios, nomes de guiche acima de 64 caracteres Unicode e controles.

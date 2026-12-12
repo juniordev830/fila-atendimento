@@ -62,6 +62,8 @@ func TestDurableBinaryRestartsWithActiveDesk(t *testing.T) {
 	}
 	first.request(t, http.MethodPost, "/requeue",
 		`{"id":1,"expected_desk":" "}`, http.StatusBadRequest, nil)
+	first.request(t, http.MethodPost, "/tickets/batch",
+		`{"actions":[{"op":"issue"},{"op":"requeue","id":1,"expected_desk":"guiche-ficticio"}]}`, http.StatusConflict, nil)
 	waiting := Ticket{ID: 2, Status: "waiting"}
 	first.expectTickets(t, called, waiting)
 	var position map[string]int
