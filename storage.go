@@ -19,9 +19,6 @@ func (q *Queue) SaveSnapshotFile(path string) (err error) {
     if err != nil {
         return fmt.Errorf("serializar snapshot: %w", err)
     }
-    if len(snapshot) > 5*1024*1024 {
-        return errors.New("snapshot excede 5 MiB")
-    }
     directory := filepath.Dir(path)
     tmp, err := os.CreateTemp(directory, ".fila-snapshot-*")
     if err != nil {
@@ -70,7 +67,7 @@ func LoadSnapshotFile(path string) (*Queue, error) {
         return nil, fmt.Errorf("abrir snapshot: %w", err)
     }
     defer file.Close()
-    data, err := io.ReadAll(io.LimitReader(file, 5*1024*1024+1))
+    data, err := io.ReadAll(io.LimitReader(file, maxSnapshotBytes+1))
     if err != nil {
         return nil, fmt.Errorf("ler snapshot: %w", err)
     }
