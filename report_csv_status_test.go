@@ -23,6 +23,10 @@ func TestReportCSVStatusFilter(t *testing.T) {
 		{"completed", "status=completed", [][]string{{"1", "completed", "A"}}},
 		{"absent", "status=absent", [][]string{{"2", "absent", "B"}}},
 		{"no matches", "status=completed&from_id=2", nil},
+		{"desk", "desk=A", [][]string{{"1", "completed", "A"}, {"4", "called", "A"}}},
+		{"desk trims spaces and combines filters", "desk=%20A%20&status=called&from_id=2&to_id=4", [][]string{{"4", "called", "A"}}},
+		{"desk comparison is exact", "desk=a", nil},
+		{"desk with no matches in range", "desk=A&to_id=2&status=called", nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rec := httptest.NewRecorder()
@@ -43,6 +47,12 @@ func TestReportCSVStatusFilter(t *testing.T) {
 		"/reports/export.csv?status=unknown",
 		"/reports/export.csv?status=waiting&status=called",
 		"/reports/export.csv?status=waiting&from_id=6&to_id=2",
+		"/reports/export.csv?desk=",
+		"/reports/export.csv?desk=%20",
+		"/reports/export.csv?desk=A&desk=B",
+		"/reports/export.csv?desk=A%00B",
+		"/reports/summary?desk=A",
+		"/reports/desks?desk=A",
 		"/reports/summary?status=waiting",
 		"/reports/desks?status=waiting",
 	} {
@@ -73,13 +83,13 @@ func TestReportCSVStatusKeepsRangeLimit(t *testing.T) {
 	h := newHandler(q)
 
 	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/reports/export.csv?status=completed", nil))
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/reports/export.csv?status=completed&desk=A", nil))
 	if rec.Code != http.StatusUnprocessableEntity || rec.Header().Get("Content-Disposition") != "" {
 		t.Fatalf("over limit: %d, %s", rec.Code, rec.Body.String())
 	}
 
 	rec = httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/reports/export.csv?status=completed&to_id=10000", nil))
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/reports/export.csv?status=completed&desk=A&to_id=10000", nil))
 	if rec.Code != http.StatusOK || rec.Body.String() != "id,status,desk\n" {
 		t.Fatalf("at limit: %d, %s", rec.Code, rec.Body.String())
 	}
