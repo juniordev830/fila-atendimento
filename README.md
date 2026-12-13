@@ -174,14 +174,15 @@ curl 'http://127.0.0.1:8080/reports/summary?from_id=1&to_id=100'
 # Volume por guiche, com paginacao ordenada
 curl 'http://127.0.0.1:8080/reports/desks?offset=0&limit=20'
 
-# Exportacao CSV apenas de senhas concluidas no intervalo
-curl 'http://127.0.0.1:8080/reports/export.csv?from_id=1&to_id=100&status=completed' -o fila.csv
+# Exportacao CSV de senhas concluidas no guiche A dentro do intervalo
+curl 'http://127.0.0.1:8080/reports/export.csv?from_id=1&to_id=100&status=completed&desk=A' -o fila.csv
 ```
 
 - `from_id` e `to_id` sao opcionais, inclusivos e devem ser inteiros positivos com `from_id <= to_id`.
 - `/reports/desks` aceita `offset >= 0` e `1 <= limit <= 100`; os demais relatorios rejeitam parametros desconhecidos.
 - O CSV aceita um `status` opcional: `waiting`, `called`, `completed`, `absent` ou `cancelled`. Combine com o intervalo de IDs; sem correspondencias o CSV retorna apenas o cabecalho. Sem o filtro, exporta todos os status.
-- No maximo **10.000 senhas** podem ser processadas em cada relatorio. O CSV aplica esse limite ao intervalo antes do filtro de status e retorna HTTP 422 se ele for excedido.
+- O CSV também aceita um único `desk`. Compara o guichê registrado no estado atual da senha, sem consultar o histórico de transferências. A comparação é exata (inclusive maiúsculas e minúsculas) após remover espaços das pontas. Guichê vazio ou inválido retorna HTTP 400. O filtro pode ser combinado com `status` e o intervalo.
+- No maximo **10.000 senhas** podem ser processadas em cada relatorio. O CSV aplica esse limite ao intervalo antes dos filtros de status e guichê e retorna HTTP 422 se ele for excedido.
 - O resumo calcula `completion_percent = completed / (completed + absent) * 100`. Senhas aguardando, em atendimento ou canceladas nao entram no denominador.
 - O relatorio por guiche conta apenas senhas `called`, `completed` e `absent`, agrupadas pelo ultimo guiche registrado. Nao representa uma trilha historica de transferencias.
 - O CSV usa `encoding/csv` e protege identificadores de guiche iniciados por caracteres de formula para evitar execucao acidental em planilhas.

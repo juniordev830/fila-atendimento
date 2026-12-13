@@ -114,10 +114,10 @@ func safeCSVCell(value string)string{
 }
 
 func(q *Queue)ExportReportCSV(fromID,toID int)(string,error){
- return q.exportReportCSV(fromID,toID,"")
+ return q.exportReportCSV(fromID,toID,"","")
 }
 
-func(q *Queue)exportReportCSV(fromID,toID int,status string)(string,error){
+func(q *Queue)exportReportCSV(fromID,toID int,status,desk string)(string,error){
  tickets,err:=q.reportTickets(fromID,toID)
  if err!=nil{return "",err}
  var b strings.Builder
@@ -125,6 +125,7 @@ func(q *Queue)exportReportCSV(fromID,toID int,status string)(string,error){
  if err:=writer.Write([]string{"id","status","desk"});err!=nil{return "",err}
  for _,ticket:=range tickets{
   if status!=""&&ticket.Status!=status{continue}
+  if desk!=""&&ticket.Desk!=desk{continue}
   if err:=writer.Write([]string{strconv.Itoa(ticket.ID),ticket.Status,safeCSVCell(ticket.Desk)});err!=nil{return "",err}
  }
  writer.Flush()
@@ -183,9 +184,20 @@ func registerReportRoutes(q *Queue,mux *http.ServeMux){
    status=entries[0]
    query.Del("status")
   }
+  desk:=""
+  if entries,exists:=query["desk"];exists{
+   if len(entries)!=1{
+    respond(w,http.StatusBadRequest,map[string]string{"erro":ErrInvalidDesk.Error()});return
+   }
+   desk,err=normalizeExpectedDesk(&entries[0])
+   if err!=nil{
+    respond(w,http.StatusBadRequest,map[string]string{"erro":err.Error()});return
+   }
+   query.Del("desk")
+  }
   params,err:=reportQueryValues(query)
   if err!=nil{respond(w,http.StatusBadRequest,map[string]string{"erro":err.Error()});return}
-  content,err:=q.exportReportCSV(params["from_id"],params["to_id"],status)
+  content,err:=q.exportReportCSV(params["from_id"],params["to_id"],status,desk)
   if err!=nil{respond(w,http.StatusUnprocessableEntity,map[string]string{"erro":err.Error()});return}
   w.Header().Set("Content-Type","text/csv; charset=utf-8")
   w.Header().Set("Content-Disposition","attachment; filename=\"fila-relatorio.csv\"")
