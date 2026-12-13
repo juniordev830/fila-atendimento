@@ -4,6 +4,7 @@ import (
  "encoding/csv"
  "errors"
  "net/http"
+ "net/url"
  "sort"
  "strconv"
  "strings"
@@ -113,12 +114,17 @@ func safeCSVCell(value string)string{
 }
 
 func(q *Queue)ExportReportCSV(fromID,toID int)(string,error){
+ return q.exportReportCSV(fromID,toID,"")
+}
+
+func(q *Queue)exportReportCSV(fromID,toID int,status string)(string,error){
  tickets,err:=q.reportTickets(fromID,toID)
  if err!=nil{return "",err}
  var b strings.Builder
  writer:=csv.NewWriter(&b)
  if err:=writer.Write([]string{"id","status","desk"});err!=nil{return "",err}
  for _,ticket:=range tickets{
+  if status!=""&&ticket.Status!=status{continue}
   if err:=writer.Write([]string{strconv.Itoa(ticket.ID),ticket.Status,safeCSVCell(ticket.Desk)});err!=nil{return "",err}
  }
  writer.Flush()
@@ -127,10 +133,14 @@ func(q *Queue)ExportReportCSV(fromID,toID int)(string,error){
 }
 
 func reportQuery(r *http.Request,allowed ...string)(map[string]int,error){
+ return reportQueryValues(r.URL.Query(),allowed...)
+}
+
+func reportQueryValues(query url.Values,allowed ...string)(map[string]int,error){
  permitted:=map[string]bool{"from_id":true,"to_id":true}
  values:=map[string]int{"from_id":1,"to_id":int(^uint(0)>>1)}
  for _,key:=range allowed{permitted[key]=true}
- for key,entries:=range r.URL.Query(){
+ for key,entries:=range query{
   if !permitted[key]||len(entries)!=1||entries[0]==""{return nil,ErrReportRange}
   value,err:=strconv.Atoi(entries[0])
   if err!=nil||value<0||strconv.Itoa(value)!=entries[0]{return nil,ErrReportRange}
@@ -163,9 +173,19 @@ func registerReportRoutes(q *Queue,mux *http.ServeMux){
  })
  mux.HandleFunc("/reports/export.csv",func(w http.ResponseWriter,r *http.Request){
   if r.Method!=http.MethodGet{badMethod(w);return}
-  params,err:=reportQuery(r)
+  query,err:=url.ParseQuery(r.URL.RawQuery)
+  if err!=nil{respond(w,http.StatusBadRequest,map[string]string{"erro":ErrReportRange.Error()});return}
+  status:=""
+  if entries,exists:=query["status"];exists{
+   if len(entries)!=1||!validStatus(entries[0]){
+    respond(w,http.StatusBadRequest,map[string]string{"erro":ErrInvalidStatus.Error()});return
+   }
+   status=entries[0]
+   query.Del("status")
+  }
+  params,err:=reportQueryValues(query)
   if err!=nil{respond(w,http.StatusBadRequest,map[string]string{"erro":err.Error()});return}
-  content,err:=q.ExportReportCSV(params["from_id"],params["to_id"])
+  content,err:=q.exportReportCSV(params["from_id"],params["to_id"],status)
   if err!=nil{respond(w,http.StatusUnprocessableEntity,map[string]string{"erro":err.Error()});return}
   w.Header().Set("Content-Type","text/csv; charset=utf-8")
   w.Header().Set("Content-Disposition","attachment; filename=\"fila-relatorio.csv\"")
