@@ -180,6 +180,9 @@ curl 'http://127.0.0.1:8080/reports/export.csv?from_id=1&to_id=100&status=comple
 
 - `from_id` e `to_id` sao opcionais, inclusivos e devem ser inteiros positivos com `from_id <= to_id`.
 - `/reports/desks` aceita `offset >= 0` e `1 <= limit <= 100`; os demais relatorios rejeitam parametros desconhecidos.
+  A ordem padrão é por nome (`sort=desk`). Para ver primeiro os guichês com
+  mais senhas no intervalo consultado, use `sort=total`; empates são resolvidos
+  pelo nome. A ordenação acontece antes de aplicar `offset` e `limit`.
 - O CSV aceita um `status` opcional: `waiting`, `called`, `completed`, `absent` ou `cancelled`. Combine com o intervalo de IDs; sem correspondencias o CSV retorna apenas o cabecalho. Sem o filtro, exporta todos os status.
 - O CSV também aceita um único `desk`. Compara o guichê registrado no estado atual da senha, sem consultar o histórico de transferências. A comparação é exata (inclusive maiúsculas e minúsculas) após remover espaços das pontas. Guichê vazio ou inválido retorna HTTP 400. O filtro pode ser combinado com `status` e o intervalo.
 - No maximo **10.000 senhas** podem ser processadas em cada relatorio. O CSV aplica esse limite ao intervalo antes dos filtros de status e guichê e retorna HTTP 422 se ele for excedido.
