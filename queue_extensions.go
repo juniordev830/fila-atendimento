@@ -151,6 +151,10 @@ func (q *Queue) Stats() map[string]any {
 
 // Page limits result sizes to prevent unbounded HTTP responses.
 func (q *Queue) Page(status string, offset, limit int) (map[string]any, error) {
+    return q.pageByDesk(status, "", offset, limit)
+}
+
+func (q *Queue) pageByDesk(status, desk string, offset, limit int) (map[string]any, error) {
     if status != "" && !validStatus(status) {
         return nil, ErrInvalidStatus
     }
@@ -161,7 +165,7 @@ func (q *Queue) Page(status string, offset, limit int) (map[string]any, error) {
     defer q.mu.Unlock()
     items := make([]Ticket, 0, limit)
     total := 0
-    if status == "" {
+    if status == "" && desk == "" {
         // With no filter the total is already known and only the page is copied.
         total = len(q.items)
         if offset < total {
@@ -170,7 +174,7 @@ func (q *Queue) Page(status string, offset, limit int) (map[string]any, error) {
         }
     } else {
         for _, ticket := range q.items {
-            if ticket.Status != status {
+            if (status != "" && ticket.Status != status) || (desk != "" && ticket.Desk != desk) {
                 continue
             }
             if total >= offset && len(items) < limit {
@@ -264,12 +268,15 @@ func RestoreQueue(data []byte) (*Queue, error) {
 func parsePageQuery(r *http.Request) (string, int, int, error) {
     query := r.URL.Query()
     for key := range query {
-        if key != "status" && key != "offset" && key != "limit" {
+        if key != "status" && key != "offset" && key != "limit" && key != "desk" {
             return "", 0, 0, ErrInvalidPage
         }
         if len(query[key]) != 1 {
             return "", 0, 0, ErrInvalidPage
         }
+    }
+    if query.Has("desk") && !validDeskName(strings.TrimSpace(query.Get("desk"))) {
+        return "", 0, 0, ErrInvalidDesk
     }
     status, offset, limit := query.Get("status"), 0, 20
     if raw := query.Get("offset"); raw != "" {
@@ -330,7 +337,7 @@ func withAdvancedRoutes(q *Queue, mux *http.ServeMux) http.Handler {
         if err != nil {
             respond(w, http.StatusBadRequest, map[string]string{"erro": err.Error()}); return
         }
-        page, err := q.Page(status, offset, limit)
+        page, err := q.pageByDesk(status, strings.TrimSpace(r.URL.Query().Get("desk")), offset, limit)
         if err != nil {
             respond(w, http.StatusBadRequest, map[string]string{"erro": err.Error()}); return
         }

@@ -89,6 +89,12 @@ curl -X POST http://127.0.0.1:8080/requeue \
 curl --fail http://127.0.0.1:8080/export -o backup-novo.json
 ```
 
+Em `GET /tickets/search`, use `desk=guiche-1` para consultar somente as senhas
+do guichê atual, combinando com `status`. O filtro é aplicado antes de
+`offset` e `limit`; a comparação distingue maiúsculas e minúsculas e ignora
+espaços nas pontas. Omitir `desk` mantém a consulta anterior; um guichê
+vazio, inválido ou repetido é recusado.
+
 Em `POST /requeue`, envie `expected_desk` com o guichê exibido no início da operação. Se a senha já estiver em outro guichê, a API responde HTTP 409 sem alterar a fila. Um nome inválido retorna HTTP 400. Clientes antigos que enviam apenas `id` mantêm o comportamento anterior.
 
 Se o snapshot exceder **5 MiB**, `GET /export` retorna HTTP 422 em vez de
