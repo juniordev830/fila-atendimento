@@ -83,6 +83,10 @@ func (q *Queue) Report(fromID,toID int)(QueueReport,error){
 
 // Desks groups the last known service desk by status, with stable pagination.
 func (q *Queue) Desks(fromID,toID,offset,limit int)(DeskReportPage,error){
+ return q.desks(fromID,toID,offset,limit,false)
+}
+
+func (q *Queue) desks(fromID,toID,offset,limit int, sortByTotal bool)(DeskReportPage,error){
  if offset<0||limit<1||limit>100{return DeskReportPage{},ErrReportLimit}
  tickets,err:=q.reportTickets(fromID,toID)
  if err!=nil{return DeskReportPage{},err}
@@ -100,7 +104,11 @@ func (q *Queue) Desks(fromID,toID,offset,limit int)(DeskReportPage,error){
  }
  names:=make([]string,0,len(byDesk))
  for name:=range byDesk{names=append(names,name)}
- sort.Strings(names)
+ sort.Slice(names,func(i,j int)bool{
+  a,b:=names[i],names[j]
+  if sortByTotal&&byDesk[a].Total!=byDesk[b].Total{return byDesk[a].Total>byDesk[b].Total}
+  return a<b
+ })
  page:=DeskReportPage{FromID:fromID,ToID:toID,Total:len(names),Offset:offset,Limit:limit,Items:[]DeskReport{}}
  for i:=offset;i<len(names)&&len(page.Items)<limit;i++{page.Items=append(page.Items,*byDesk[names[i]])}
  return page,nil
@@ -163,11 +171,21 @@ func registerReportRoutes(q *Queue,mux *http.ServeMux){
  })
  mux.HandleFunc("/reports/desks",func(w http.ResponseWriter,r *http.Request){
   if r.Method!=http.MethodGet{badMethod(w);return}
-  params,err:=reportQuery(r,"offset","limit")
+  query,err:=url.ParseQuery(r.URL.RawQuery)
+  if err!=nil{respond(w,http.StatusBadRequest,map[string]string{"erro":ErrReportRange.Error()});return}
+  sortByTotal:=false
+  if entries,exists:=query["sort"];exists{
+   if len(entries)!=1||(entries[0]!="desk"&&entries[0]!="total"){
+    respond(w,http.StatusBadRequest,map[string]string{"erro":"sort deve ser desk ou total"});return
+   }
+   sortByTotal=entries[0]=="total"
+   query.Del("sort")
+  }
+  params,err:=reportQueryValues(query,"offset","limit")
   if err!=nil{respond(w,http.StatusBadRequest,map[string]string{"erro":err.Error()});return}
   offset,limit:=params["offset"],params["limit"]
-  if _,exists:=r.URL.Query()["limit"];!exists{limit=20}
-  report,err:=q.Desks(params["from_id"],params["to_id"],offset,limit)
+  if _,exists:=query["limit"];!exists{limit=20}
+  report,err:=q.desks(params["from_id"],params["to_id"],offset,limit,sortByTotal)
   if err!=nil{respond(w,http.StatusBadRequest,map[string]string{"erro":err.Error()});return}
   w.Header().Set("Cache-Control","no-store")
   respond(w,http.StatusOK,report)
