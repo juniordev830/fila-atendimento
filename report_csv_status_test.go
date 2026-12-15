@@ -51,7 +51,6 @@ func TestReportCSVStatusFilter(t *testing.T) {
 		"/reports/export.csv?desk=%20",
 		"/reports/export.csv?desk=A&desk=B",
 		"/reports/export.csv?desk=A%00B",
-		"/reports/summary?desk=A",
 		"/reports/desks?desk=A",
 		"/reports/summary?status=waiting",
 		"/reports/desks?status=waiting",

@@ -66,11 +66,18 @@ func (q *Queue) reportTickets(fromID,toID int)([]Ticket,error){
 
 // CompletionPercent is completed/(completed+absent), excluding pending tickets.
 func (q *Queue) Report(fromID,toID int)(QueueReport,error){
+ return q.report(fromID,toID,"")
+}
+
+func (q *Queue) report(fromID,toID int,desk string)(QueueReport,error){
  tickets,err:=q.reportTickets(fromID,toID)
  if err!=nil{return QueueReport{},err}
  counts:=map[string]int{"waiting":0,"called":0,"completed":0,"absent":0,"cancelled":0}
  active:=make([]string,0)
+ total:=0
  for _,ticket:=range tickets{
+  if desk!=""&&ticket.Desk!=desk{continue}
+  total++
   counts[ticket.Status]++
   if ticket.Status=="called"{active=append(active,ticket.Desk)}
  }
@@ -78,7 +85,7 @@ func (q *Queue) Report(fromID,toID int)(QueueReport,error){
  finished:=counts["completed"]+counts["absent"]
  percent:=0.0
  if finished>0{percent=float64(counts["completed"])*100/float64(finished)}
- return QueueReport{FromID:fromID,ToID:toID,Total:len(tickets),Counts:counts,ActiveDesks:active,Finished:finished,CompletionPercent:percent},nil
+ return QueueReport{FromID:fromID,ToID:toID,Total:total,Counts:counts,ActiveDesks:active,Finished:finished,CompletionPercent:percent},nil
 }
 
 // Desks groups the last known service desk by status, with stable pagination.
@@ -159,12 +166,25 @@ func reportQueryValues(query url.Values,allowed ...string)(map[string]int,error)
  return values,nil
 }
 
+// reportDeskFilter removes and normalizes the optional desk before range parsing.
+func reportDeskFilter(query url.Values)(string,error){
+ entries,exists:=query["desk"]
+ if !exists{return "",nil}
+ if len(entries)!=1{return "",ErrInvalidDesk}
+ query.Del("desk")
+ return normalizeExpectedDesk(&entries[0])
+}
+
 func registerReportRoutes(q *Queue,mux *http.ServeMux){
  mux.HandleFunc("/reports/summary",func(w http.ResponseWriter,r *http.Request){
   if r.Method!=http.MethodGet{badMethod(w);return}
-  params,err:=reportQuery(r)
+  query,err:=url.ParseQuery(r.URL.RawQuery)
+  if err!=nil{respond(w,http.StatusBadRequest,map[string]string{"erro":ErrReportRange.Error()});return}
+  desk,err:=reportDeskFilter(query)
   if err!=nil{respond(w,http.StatusBadRequest,map[string]string{"erro":err.Error()});return}
-  report,err:=q.Report(params["from_id"],params["to_id"])
+  params,err:=reportQueryValues(query)
+  if err!=nil{respond(w,http.StatusBadRequest,map[string]string{"erro":err.Error()});return}
+  report,err:=q.report(params["from_id"],params["to_id"],desk)
   if err!=nil{respond(w,http.StatusUnprocessableEntity,map[string]string{"erro":err.Error()});return}
   w.Header().Set("Cache-Control","no-store")
   respond(w,http.StatusOK,report)
@@ -202,17 +222,8 @@ func registerReportRoutes(q *Queue,mux *http.ServeMux){
    status=entries[0]
    query.Del("status")
   }
-  desk:=""
-  if entries,exists:=query["desk"];exists{
-   if len(entries)!=1{
-    respond(w,http.StatusBadRequest,map[string]string{"erro":ErrInvalidDesk.Error()});return
-   }
-   desk,err=normalizeExpectedDesk(&entries[0])
-   if err!=nil{
-    respond(w,http.StatusBadRequest,map[string]string{"erro":err.Error()});return
-   }
-   query.Del("desk")
-  }
+  desk,err:=reportDeskFilter(query)
+  if err!=nil{respond(w,http.StatusBadRequest,map[string]string{"erro":err.Error()});return}
   params,err:=reportQueryValues(query)
   if err!=nil{respond(w,http.StatusBadRequest,map[string]string{"erro":err.Error()});return}
   content,err:=q.exportReportCSV(params["from_id"],params["to_id"],status,desk)
