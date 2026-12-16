@@ -225,9 +225,10 @@ Depois do reinício, a senha 1 ainda está em atendimento (`called`) no guichê
 `demo`. A nova senha recebe o número 2. Com o modo estrito, a segunda
 inicialização falha em vez de criar outra fila se o snapshot estiver ausente.
 
-Na emissão individual com persistência, se o próximo ID ultrapassar o
-limite numérico, a operação retorna HTTP 503 e preserva o último snapshot
-recuperável; o servidor não reinicia a numeração. Isso não altera o
+Na emissão individual, com ou sem persistência, quando a sequência chega
+ao limite numérico, a operação retorna HTTP 503 com o motivo e preserva
+a fila. No modo persistente, também preserva o último snapshot recuperável.
+O servidor não reinicia a numeração. Isso não altera o
 formato de backup nem o limite de um processo por arquivo.
 
 ## Relatorios operacionais (HTTP)
