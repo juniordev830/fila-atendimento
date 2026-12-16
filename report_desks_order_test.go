@@ -56,3 +56,47 @@ func TestDeskReportOrdersByVolumeBeforePagination(t *testing.T) {
 		})
 	}
 }
+
+// Absences are compared independently of the total number served.
+func TestDeskReportOrdersByAbsenceBeforePagination(t *testing.T) {
+	q := makeReportQueue(t)
+	for _, desk := range []string{"Z", "Z", "Z", "Y", "Y", "X", "X"} {
+		q.Issue()
+		called, err := q.Call(desk)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := q.Resolve(called.ID, "absent"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h := secureHandler(q, "synthetic-token")
+	for _, tc := range []struct {
+		query  string
+		desk   string
+		absent int
+		status int
+	}{
+		{"?sort=absent&limit=1", "Z", 3, 200},
+		{"?sort=absent&offset=1&limit=1", "X", 2, 200},
+		{"?sort=absent&offset=2&limit=1", "Y", 2, 200},
+		{"?sort=absent&sort=absent", "", 0, 400},
+	} {
+		request := httptest.NewRequest(http.MethodGet, "/reports/desks"+tc.query, nil)
+		request.Header.Set("Authorization", "Bearer synthetic-token")
+		response := httptest.NewRecorder()
+		h.ServeHTTP(response, request)
+		if response.Code != tc.status {
+			t.Fatalf("%s: status %d, body %s", tc.query, response.Code, response.Body)
+		}
+		if tc.status == 200 {
+			var page DeskReportPage
+			if err := json.Unmarshal(response.Body.Bytes(), &page); err != nil {
+				t.Fatal(err)
+			}
+			if len(page.Items) != 1 || page.Items[0].Desk != tc.desk || page.Items[0].Absent != tc.absent {
+				t.Fatalf("%s: %+v", tc.query, page)
+			}
+		}
+	}
+}
