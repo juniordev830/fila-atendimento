@@ -178,6 +178,53 @@ QUEUE_FILE=./data/fila.json go run .
 - Use **apenas uma instancia do servidor por arquivo**. Nao ha travamento entre processos, replicacao, recuperacao de disco corrompido ou armazenamento em banco de dados. Arquivos precisam ficar em volume persistente, com permissao restrita e backups fora do host.
 - Para acesso pela rede, configure `API_TOKEN`, HTTPS via proxy reverso e controles de operadores; um token compartilhado nao constitui autorizacao individual.
 
+### Conferir um reinício sem tocar na fila habitual
+
+Na raiz do clone, execute em Bash (requer `curl` e porta local 9091 livre).
+O guia usa um diretório temporário e encerra cada processo antes de abrir o
+mesmo arquivo novamente:
+
+```bash
+(
+  set -e
+  unset API_TOKEN TLS_CERT_FILE TLS_KEY_FILE
+  demo=$(mktemp -d)
+  pid=
+  trap 'if [ -n "$pid" ]; then kill "$pid" 2>/dev/null || :; wait "$pid" || :; fi; rm -rf "$demo"' EXIT
+  export ADDR=127.0.0.1:9091 QUEUE_FILE="$demo/fila.json"
+  url=http://$ADDR
+  if curl -sS --max-time 1 "$url/health" >/dev/null 2>&1; then
+    echo "A porta 9091 já responde a HTTP; escolha outra porta para o exemplo." >&2
+    exit 1
+  fi
+  go build -o "$demo/fila" .
+  iniciar() {
+    QUEUE_REQUIRE_EXISTING="$1" "$demo/fila" >"$demo/servidor.log" 2>&1 &
+    pid=$!
+    for tentativa in {1..40}; do
+      kill -0 "$pid" 2>/dev/null || break
+      if curl -fsS --max-time 1 "$url/health" >/dev/null 2>&1; then return; fi
+      sleep 0.1
+    done
+    cat "$demo/servidor.log" >&2
+    return 1
+  }
+  iniciar 0
+  curl -fsS -X POST "$url/tickets"
+  curl -fsS -X POST "$url/call" -H 'Content-Type: application/json' -d '{"desk":"demo"}'
+  kill "$pid"
+  wait "$pid" || :
+  pid=
+  iniciar 1
+  curl -fsS "$url/tickets/1"
+  curl -fsS -X POST "$url/tickets"
+)
+```
+
+Depois do reinício, a senha 1 ainda está em atendimento (`called`) no guichê
+`demo`. A nova senha recebe o número 2. Com o modo estrito, a segunda
+inicialização falha em vez de criar outra fila se o snapshot estiver ausente.
+
 Na emissão individual com persistência, se o próximo ID ultrapassar o
 limite numérico, a operação retorna HTTP 503 e preserva o último snapshot
 recuperável; o servidor não reinicia a numeração. Isso não altera o
