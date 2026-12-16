@@ -17,19 +17,33 @@ MVP de senhas para pequenos balcoes de atendimento, implementado em **Go 1.26.11
 Use a versão do Go declarada em [go.mod](go.mod). O ponto de entrada é
 `main.go`; `durable.go` e `storage.go` organizam a persistência local.
 
+### Primeiro atendimento em uma fila descartável
+
+Na raiz do projeto, abra um servidor de demonstração separado, apenas no
+seu computador. O subshell não usa o arquivo, o token ou os certificados
+da sua configuração habitual; as senhas ficam só na memória:
+
 ```bash
-go run .
+(
+  unset QUEUE_FILE QUEUE_REQUIRE_EXISTING API_TOKEN TLS_CERT_FILE TLS_KEY_FILE
+  ADDR=127.0.0.1:9090 go run .
+)
 ```
 
-O servidor fica em `http://127.0.0.1:8080` por padrao. Configure `ADDR` para alterar a escuta, por exemplo `ADDR=127.0.0.1:9090 go run .`.
+Em outro terminal, use uma instância recém-iniciada e execute na ordem:
 
 ```bash
-curl -X POST http://127.0.0.1:8080/tickets
-curl -X POST http://127.0.0.1:8080/tickets
-curl -X POST http://127.0.0.1:8080/call   -H 'Content-Type: application/json' -d '{"desk":"guiche-1"}'
-curl -X POST http://127.0.0.1:8080/resolve   -H 'Content-Type: application/json' -d '{"id":1,"status":"completed"}'
-curl http://127.0.0.1:8080/tickets
+curl -fsS -X POST http://127.0.0.1:9090/tickets
+curl -fsS -X POST http://127.0.0.1:9090/tickets
+curl -fsS -X POST http://127.0.0.1:9090/call -H 'Content-Type: application/json' -d '{"desk":"guiche-1"}'
+curl -fsS -X POST http://127.0.0.1:9090/resolve -H 'Content-Type: application/json' -d '{"id":1,"status":"completed","expected_desk":"guiche-1"}'
+curl -fsS http://127.0.0.1:9090/tickets
 ```
+
+A consulta final mostra a senha **1** como `completed` no
+`guiche-1` e a senha **2** ainda como `waiting`. Pare o servidor com
+**Ctrl+C** para descartar a fila. Para executar fora da demonstração,
+`go run .` usa `http://127.0.0.1:8080` por padrão; `ADDR` muda o endereço.
 
 Em `/resolve`, status permitido: `completed` ou `absent`. Envie opcionalmente
 `"expected_desk":"guiche-1"` para confirmar que a senha ainda está no guichê
@@ -59,7 +73,7 @@ O workflow CI executa os dois comandos em PRs. A verificacao de concorrencia usa
 
 ## Operacoes avancadas
 
-A API oferece cancelamento de senhas ainda nao chamadas, devolucao de uma senha chamada para a fila, transferencia atomica entre guiches, posicao na fila, indicadores e paginacao com limite de 100 itens.
+A API oferece cancelamento de senhas ainda nao chamadas, devolucao de uma senha chamada para a fila, transferencia atomica entre guiches, posicao na fila, indicadores e paginacao com limite de 100 itens. Os comandos abaixo são exemplos independentes no endereço padrão. Ajuste os IDs ao estado da sua fila: a transferência, por exemplo, só funciona para uma senha em atendimento, não para a senha já concluída na demonstração.
 
 ```bash
 # Consultar estatisticas e guiches ativos
