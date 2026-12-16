@@ -28,13 +28,23 @@ type Queue struct {
 
 func NewQueue() *Queue { return &Queue{nextID: 1} }
 
+// Issue returns a zero ticket if the sequence is exhausted. HTTP handlers
+// use issue directly so the failure can be returned explicitly.
 func (q *Queue) Issue() Ticket {
+	ticket, _ := q.issue()
+	return ticket
+}
+
+func (q *Queue) issue() (Ticket, error) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
+	if q.nextID == int(^uint(0)>>1) {
+		return Ticket{}, ErrBatchIDOverflow
+	}
 	ticket := Ticket{ID: q.nextID, Status: "waiting"}
 	q.items = append(q.items, ticket)
 	q.nextID++
-	return ticket
+	return ticket, nil
 }
 
 var (
@@ -148,7 +158,12 @@ func newHandler(q *Queue) http.Handler {
 		case http.MethodGet:
 			respond(w, http.StatusOK, q.Snapshot())
 		case http.MethodPost:
-			respond(w, http.StatusCreated, q.Issue())
+			ticket, err := q.issue()
+			if err != nil {
+				respond(w, http.StatusServiceUnavailable, map[string]string{"erro": err.Error()})
+				return
+			}
+			respond(w, http.StatusCreated, ticket)
 		default:
 			badMethod(w)
 		}
