@@ -90,10 +90,10 @@ func (q *Queue) report(fromID,toID int,desk string)(QueueReport,error){
 
 // Desks groups the last known service desk by status, with stable pagination.
 func (q *Queue) Desks(fromID,toID,offset,limit int)(DeskReportPage,error){
- return q.desks(fromID,toID,offset,limit,false)
+ return q.desks(fromID,toID,offset,limit,"desk")
 }
 
-func (q *Queue) desks(fromID,toID,offset,limit int, sortByTotal bool)(DeskReportPage,error){
+func (q *Queue) desks(fromID,toID,offset,limit int, sortBy string)(DeskReportPage,error){
  if offset<0||limit<1||limit>100{return DeskReportPage{},ErrReportLimit}
  tickets,err:=q.reportTickets(fromID,toID)
  if err!=nil{return DeskReportPage{},err}
@@ -113,7 +113,8 @@ func (q *Queue) desks(fromID,toID,offset,limit int, sortByTotal bool)(DeskReport
  for name:=range byDesk{names=append(names,name)}
  sort.Slice(names,func(i,j int)bool{
   a,b:=names[i],names[j]
-  if sortByTotal&&byDesk[a].Total!=byDesk[b].Total{return byDesk[a].Total>byDesk[b].Total}
+  if sortBy=="absent"&&byDesk[a].Absent!=byDesk[b].Absent{return byDesk[a].Absent>byDesk[b].Absent}
+  if sortBy=="total"&&byDesk[a].Total!=byDesk[b].Total{return byDesk[a].Total>byDesk[b].Total}
   return a<b
  })
  page:=DeskReportPage{FromID:fromID,ToID:toID,Total:len(names),Offset:offset,Limit:limit,Items:[]DeskReport{}}
@@ -193,19 +194,19 @@ func registerReportRoutes(q *Queue,mux *http.ServeMux){
   if r.Method!=http.MethodGet{badMethod(w);return}
   query,err:=url.ParseQuery(r.URL.RawQuery)
   if err!=nil{respond(w,http.StatusBadRequest,map[string]string{"erro":ErrReportRange.Error()});return}
-  sortByTotal:=false
+  sortBy:="desk"
   if entries,exists:=query["sort"];exists{
-   if len(entries)!=1||(entries[0]!="desk"&&entries[0]!="total"){
-    respond(w,http.StatusBadRequest,map[string]string{"erro":"sort deve ser desk ou total"});return
+   if len(entries)!=1||(entries[0]!="desk"&&entries[0]!="total"&&entries[0]!="absent"){
+    respond(w,http.StatusBadRequest,map[string]string{"erro":"sort deve ser desk, total ou absent"});return
    }
-   sortByTotal=entries[0]=="total"
+   sortBy=entries[0]
    query.Del("sort")
   }
   params,err:=reportQueryValues(query,"offset","limit")
   if err!=nil{respond(w,http.StatusBadRequest,map[string]string{"erro":err.Error()});return}
   offset,limit:=params["offset"],params["limit"]
   if _,exists:=query["limit"];!exists{limit=20}
-  report,err:=q.desks(params["from_id"],params["to_id"],offset,limit,sortByTotal)
+  report,err:=q.desks(params["from_id"],params["to_id"],offset,limit,sortBy)
   if err!=nil{respond(w,http.StatusBadRequest,map[string]string{"erro":err.Error()});return}
   w.Header().Set("Cache-Control","no-store")
   respond(w,http.StatusOK,report)
