@@ -16,18 +16,18 @@ MVP de senhas para pequenos balcoes de atendimento, implementado em **Go 1.26.11
 
 ```mermaid
 flowchart TD
-    client["Cliente HTTP"]
+    client(["Cliente HTTP"])
     subgraph interface ["Interface HTTP"]
-        api["main.go + queue_extensions.go"]
-        reports["reports.go: relatórios"]
+        api("Rotas HTTP<br/>main.go + queue_extensions.go")
+        reports("Relatórios<br/>reports.go")
         api -->|"registra consultas"| reports
     end
     subgraph domain ["Domínio"]
-        queue["main.go: Queue e Ticket"]
+        queue("Fila e senhas<br/>main.go")
     end
     subgraph persistence ["Persistência opcional"]
-        durable["durable.go: cópia de trabalho"]
-        storage["storage.go: leitura e gravação"]
+        durable("Cópia de trabalho<br/>durable.go")
+        storage("Leitura e gravação<br/>storage.go")
         file[("Snapshot JSON")]
         durable -->|"salva antes de publicar"| storage
         storage <-->|"lê e grava"| file
@@ -37,6 +37,18 @@ flowchart TD
     api -->|"sem QUEUE_FILE: altera"| queue
     api -->|"com QUEUE_FILE: encaminha"| durable
     durable -->|"gravação bem-sucedida: publica"| queue
+    classDef interfaceCard fill:#e5eeff,stroke:#6076a0,color:#172640
+    classDef domainCard fill:#e1f3e9,stroke:#527d68,color:#173626
+    classDef persistCard fill:#faeedf,stroke:#946f4d,color:#402b19
+    classDef externalCard fill:#f6e6f2,stroke:#8b6486,color:#3d243b
+    class api,reports interfaceCard
+    class queue domainCard
+    class durable,storage,file persistCard
+    class client externalCard
+    style interface fill:#dbe7fb,stroke:#6076a0,color:#172640,rx:12,ry:12
+    style domain fill:#d6ecdf,stroke:#527d68,color:#173626,rx:12,ry:12
+    style persistence fill:#f5e3cf,stroke:#946f4d,color:#402b19,rx:12,ry:12
+    linkStyle default stroke:#766997,stroke-width:1.6px
 ```
 
 **Código por componente:** [interface HTTP](main.go), [rotas avançadas](queue_extensions.go) e [relatórios](reports.go) ·
