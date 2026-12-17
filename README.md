@@ -16,14 +16,32 @@ MVP de senhas para pequenos balcoes de atendimento, implementado em **Go 1.26.11
 
 ```mermaid
 flowchart TD
-    client["Operador ou cliente HTTP"] --> api["API HTTP em Go"]
-    api -->|consulta| queue["Fila ativa em memória"]
-    queue -->|dados para consulta| reports["Relatórios JSON e CSV"]
-    api -->|escrita sem QUEUE_FILE| queue
-    api -->|escrita com QUEUE_FILE| staged["Cópia para validar e aplicar"]
-    staged -->|alteração válida| snapshot["Snapshot JSON local"]
-    snapshot -->|gravação concluída ou restauração| queue
+    client["Cliente HTTP"]
+    subgraph interface ["Interface HTTP"]
+        api["main.go + queue_extensions.go"]
+        reports["reports.go: relatórios"]
+        api -->|"registra consultas"| reports
+    end
+    subgraph domain ["Domínio"]
+        queue["main.go: Queue e Ticket"]
+    end
+    subgraph persistence ["Persistência opcional"]
+        durable["durable.go: cópia de trabalho"]
+        storage["storage.go: leitura e gravação"]
+        file[("Snapshot JSON")]
+        durable -->|"salva antes de publicar"| storage
+        storage <-->|"lê e grava"| file
+    end
+    client -->|"envia requisições"| api
+    reports -->|"consulta sem alterar"| queue
+    api -->|"sem QUEUE_FILE: altera"| queue
+    api -->|"com QUEUE_FILE: encaminha"| durable
+    durable -->|"gravação bem-sucedida: publica"| queue
 ```
+
+**Código por componente:** [interface HTTP](main.go), [rotas avançadas](queue_extensions.go) e [relatórios](reports.go) ·
+[domínio da fila](main.go) · [coordenação do modo persistente](durable.go)
+e [armazenamento JSON](storage.go).
 
 A [API HTTP](main.go) emite, chama e encerra senhas; os
 [relatórios](reports.go) leem a fila sem alterá-la. Com `QUEUE_FILE`,
