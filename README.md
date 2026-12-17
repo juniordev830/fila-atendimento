@@ -12,6 +12,27 @@ MVP de senhas para pequenos balcoes de atendimento, implementado em **Go 1.26.11
 - Finaliza o atendimento ou registra ausencia, com historico consultavel em memoria.
 - API HTTP JSON, validacao de metodos e testes concorrentes.
 
+## Arquitetura e fluxo local
+
+```mermaid
+flowchart TD
+    client["Operador ou cliente HTTP"] --> api["API HTTP em Go"]
+    api -->|consulta| queue["Fila ativa em memória"]
+    queue -->|dados para consulta| reports["Relatórios JSON e CSV"]
+    api -->|escrita sem QUEUE_FILE| queue
+    api -->|escrita com QUEUE_FILE| staged["Cópia para validar e aplicar"]
+    staged -->|alteração válida| snapshot["Snapshot JSON local"]
+    snapshot -->|gravação concluída ou restauração| queue
+```
+
+A [API HTTP](main.go) emite, chama e encerra senhas; os
+[relatórios](reports.go) leem a fila sem alterá-la. Com `QUEUE_FILE`,
+o [modo persistente](durable.go) aplica as alterações a uma cópia.
+Uma alteração só chega à fila ativa depois que o
+[arquivo JSON](storage.go) é gravado com sucesso. Esse arquivo também
+permite restaurar o estado no reinício. Sem essa configuração, a fila
+ativa fica em memória; checkpoints manuais continuam possíveis.
+
 ## Executar
 
 Use a versão do Go declarada em [go.mod](go.mod). O ponto de entrada é
