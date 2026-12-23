@@ -181,6 +181,14 @@ func registerReportRoutes(q *Queue,mux *http.ServeMux){
   if r.Method!=http.MethodGet{badMethod(w);return}
   query,err:=url.ParseQuery(r.URL.RawQuery)
   if err!=nil{respond(w,http.StatusBadRequest,map[string]string{"erro":ErrReportRange.Error()});return}
+  countsOnly:=false
+  if entries,exists:=query["counts_only"];exists{
+   if len(entries)!=1||(entries[0]!="true"&&entries[0]!="false"){
+    respond(w,http.StatusBadRequest,map[string]string{"erro":"counts_only deve ser true ou false"});return
+   }
+   countsOnly=entries[0]=="true"
+   query.Del("counts_only")
+  }
   desk,err:=reportDeskFilter(query)
   if err!=nil{respond(w,http.StatusBadRequest,map[string]string{"erro":err.Error()});return}
   params,err:=reportQueryValues(query)
@@ -188,6 +196,13 @@ func registerReportRoutes(q *Queue,mux *http.ServeMux){
   report,err:=q.report(params["from_id"],params["to_id"],desk)
   if err!=nil{respond(w,http.StatusUnprocessableEntity,map[string]string{"erro":err.Error()});return}
   w.Header().Set("Cache-Control","no-store")
+  if countsOnly{
+   respond(w,http.StatusOK,map[string]any{
+    "total":report.Total,"counts":report.Counts,"finished":report.Finished,
+    "completion_percent":report.CompletionPercent,"active_desks_count":len(report.ActiveDesks),
+   })
+   return
+  }
   respond(w,http.StatusOK,report)
  })
  mux.HandleFunc("/reports/desks",func(w http.ResponseWriter,r *http.Request){

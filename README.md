@@ -19,7 +19,7 @@ flowchart TD
     client(["Cliente HTTP"])
     subgraph interface ["Interface HTTP"]
         api("Rotas HTTP<br/>main.go + queue_extensions.go")
-        reports("Relatórios<br/>reports.go")
+        reports("Relatórios e totais<br/>reports.go")
         api -->|"registra consultas"| reports
     end
     subgraph domain ["Domínio"]
@@ -37,6 +37,7 @@ flowchart TD
     api -->|"sem QUEUE_FILE: altera"| queue
     api -->|"com QUEUE_FILE: encaminha"| durable
     durable -->|"gravação bem-sucedida: publica"| queue
+    linkStyle default stroke:#8b80ad,stroke-width:2px
     classDef interfaceCard fill:#e5eeff,stroke:#6076a0,color:#172640
     classDef domainCard fill:#e1f3e9,stroke:#527d68,color:#173626
     classDef persistCard fill:#faeedf,stroke:#946f4d,color:#402b19
@@ -158,7 +159,10 @@ Em `GET /tickets/search`, use `desk=guiche-1` para consultar somente as senhas
 do guichê atual, combinando com `status`. O filtro é aplicado antes de
 `offset` e `limit`; a comparação distingue maiúsculas e minúsculas e ignora
 espaços nas pontas. Omitir `desk` mantém a consulta anterior; um guichê
-vazio, inválido ou repetido é recusado.
+vazio, inválido ou repetido é recusado. Consultas com codificação de URL inválida
+também retornam HTTP 400, em vez de ignorar silenciosamente filtros. Em
+`GET /tickets/position`, informe um único `id` decimal positivo, sem zeros à
+esquerda ou parâmetros extras.
 
 Em `POST /requeue`, envie `expected_desk` com o guichê exibido no início da operação. Se a senha já estiver em outro guichê, a API responde HTTP 409 sem alterar a fila. Um nome inválido retorna HTTP 400. Clientes antigos que enviam apenas `id` mantêm o comportamento anterior.
 
@@ -309,6 +313,7 @@ curl 'http://127.0.0.1:8080/reports/export.csv?from_id=1&to_id=100&status=comple
 - O CSV também aceita um único `desk`. Compara o guichê registrado no estado atual da senha, sem consultar o histórico de transferências. A comparação é exata (inclusive maiúsculas e minúsculas) após remover espaços das pontas. Guichê vazio ou inválido retorna HTTP 400. O filtro pode ser combinado com `status` e o intervalo.
 - No maximo **10.000 senhas** podem ser processadas em cada relatorio. O CSV aplica esse limite ao intervalo antes dos filtros de status e guichê e retorna HTTP 422 se ele for excedido.
 - O resumo também aceita `desk` com as mesmas regras de comparação do CSV, combinado com o intervalo de IDs. Os totais e a taxa consideram só as senhas do guichê selecionado. Guichê sem senhas retorna totais zerados. O limite de 10.000 senhas é aplicado antes do filtro.
+- Acrescente `counts_only=true` ao resumo para compartilhar somente contagens, taxa de conclusão e quantidade de guichês ativos, sem IDs nem nomes de guichês. Filtros e limites continuam iguais; omitir a opção ou usar `false` preserva a saída anterior.
 - O resumo calcula `completion_percent = completed / (completed + absent) * 100`. Senhas aguardando, em atendimento ou canceladas nao entram no denominador.
 - O relatorio por guiche conta apenas senhas `called`, `completed` e `absent`, agrupadas pelo ultimo guiche registrado. Nao representa uma trilha historica de transferencias.
 - O CSV usa `encoding/csv` e protege identificadores de guiche iniciados por caracteres de formula para evitar execucao acidental em planilhas.
