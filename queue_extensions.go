@@ -7,6 +7,7 @@ import (
     "fmt"
     "io"
     "net/http"
+    "net/url"
     "sort"
     "strconv"
     "strings"
@@ -266,7 +267,8 @@ func RestoreQueue(data []byte) (*Queue, error) {
 }
 
 func parsePageQuery(r *http.Request) (string, int, int, error) {
-    query := r.URL.Query()
+    query, err := url.ParseQuery(r.URL.RawQuery)
+    if err != nil { return "", 0, 0, ErrInvalidPage }
     for key := range query {
         if key != "status" && key != "offset" && key != "limit" && key != "desk" {
             return "", 0, 0, ErrInvalidPage
@@ -345,8 +347,13 @@ func withAdvancedRoutes(q *Queue, mux *http.ServeMux) http.Handler {
     })
     mux.HandleFunc("/tickets/position", func(w http.ResponseWriter, r *http.Request) {
         if r.Method != http.MethodGet { badMethod(w); return }
-        id, err := strconv.Atoi(r.URL.Query().Get("id"))
-        if err != nil || id < 1 {
+        query, err := url.ParseQuery(r.URL.RawQuery)
+        ids := query["id"]
+        if err != nil || len(query) != 1 || len(ids) != 1 {
+            respond(w, http.StatusBadRequest, map[string]string{"erro": "id invalido"}); return
+        }
+        id, err := strconv.Atoi(ids[0])
+        if err != nil || id < 1 || strconv.Itoa(id) != ids[0] {
             respond(w, http.StatusBadRequest, map[string]string{"erro": "id invalido"}); return
         }
         position, err := q.Position(id)

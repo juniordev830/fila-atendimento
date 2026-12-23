@@ -79,8 +79,34 @@ func TestDurableBinaryRestartsWithActiveDesk(t *testing.T) {
 		t.Fatal("rejected requests changed the persisted snapshot")
 	}
 
+	// The anonymous report is a read-only HTTP projection, even in durable mode.
+	var anonymousBefore map[string]json.RawMessage
+	first.request(t, http.MethodGet, "/reports/summary?counts_only=true", "", http.StatusOK, &anonymousBefore)
+	if string(anonymousBefore["total"]) != "2" || string(anonymousBefore["active_desks_count"]) != "1" ||
+		len(anonymousBefore) != 5 {
+		t.Fatalf("anonymous summary before restart = %v", anonymousBefore)
+	}
+	for _, key := range []string{"from_id", "to_id", "active_desks"} {
+		if _, ok := anonymousBefore[key]; ok {
+			t.Fatalf("unexpected field %s", key)
+		}
+	}
+	first.request(t, http.MethodGet, "/reports/summary?counts_only=true&counts_only=false", "", http.StatusBadRequest, nil)
+	afterReport, err := os.ReadFile(snapshot)
+	if err != nil || !bytes.Equal(afterReport, before) {
+		t.Fatal("reports changed the persisted snapshot")
+	}
+
 	stop()
 	restarted, _ := startQueueProcess(t, binary, snapshot, "1")
+	var anonymousAfter map[string]json.RawMessage
+	restarted.request(t, http.MethodGet, "/reports/summary?counts_only=true", "", http.StatusOK, &anonymousAfter)
+	beforeJSON, _ := json.Marshal(anonymousBefore)
+	afterJSON, _ := json.Marshal(anonymousAfter)
+	if !bytes.Equal(beforeJSON, afterJSON) {
+		t.Fatal("anonymous summary changed after restart")
+	}
+
 	restarted.expectTickets(t, called, waiting)
 	restarted.request(t, http.MethodPost, "/call", `{"desk":"guiche-destino"}`, http.StatusConflict, nil)
 	restarted.expectTickets(t, called, waiting)

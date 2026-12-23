@@ -44,3 +44,28 @@ func TestTicketSearchFiltersCurrentDeskBeforePage(t *testing.T) {
 		}
 	}
 }
+
+func TestMalformedQueryNeverBroadensScope(t *testing.T) {
+    q := NewQueue()
+    q.Issue()
+    q.Issue()
+    h := newHandler(q)
+    for _, path := range []string{
+        "/tickets/search?desk=%ZZ", "/tickets/search?status=waiting;desk=A",
+        "/tickets/search?status=waiting&limit=%ZZ",
+        "/tickets/position?id=1&id=2", "/tickets/position?id=1&bogus=2",
+        "/tickets/position?id=1&desk=%ZZ", "/tickets/position?id=01",
+    } {
+        w := httptest.NewRecorder()
+        h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
+        if w.Code != http.StatusBadRequest {
+            t.Errorf("%s: expected 400, got %d", path, w.Code)
+        }
+    }
+    for _, path := range []string{"/tickets/search?status=waiting&limit=1", "/tickets/position?id=1"} {
+        w := httptest.NewRecorder()
+        h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
+        if w.Code != http.StatusOK { t.Fatalf("%s: %d", path, w.Code) }
+    }
+    if len(q.Snapshot()) != 2 { t.Fatal("read-only query changed queue") }
+}
