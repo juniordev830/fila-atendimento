@@ -20,6 +20,8 @@ flowchart TD
     subgraph interface ["Interface HTTP"]
         api("Rotas HTTP<br/>main.go + queue_extensions.go")
         reports("Relatórios e totais<br/>reports.go")
+        strict("Validação JSON estrita<br/>strict_json.go")
+        api -->|"valida corpos JSON"| strict
         api -->|"registra consultas"| reports
     end
     subgraph domain ["Domínio"]
@@ -31,6 +33,7 @@ flowchart TD
         file[("Snapshot JSON")]
         durable -->|"salva antes de publicar"| storage
         storage <-->|"lê e grava"| file
+        storage -->|"valida snapshots"| strict
     end
     client -->|"envia requisições"| api
     reports -->|"consulta sem alterar"| queue
@@ -41,7 +44,7 @@ flowchart TD
     classDef domainCard fill:#e1f3e9,stroke:#527d68,color:#173626
     classDef persistCard fill:#faeedf,stroke:#946f4d,color:#402b19
     classDef externalCard fill:#f6e6f2,stroke:#8b6486,color:#3d243b
-    class api,reports interfaceCard
+    class api,reports,strict interfaceCard
     class queue domainCard
     class durable,storage,file persistCard
     class client externalCard
@@ -53,7 +56,7 @@ flowchart TD
 
 **Código por componente:** [interface HTTP](main.go), [rotas avançadas](queue_extensions.go) e [relatórios](reports.go) ·
 [domínio da fila](main.go) · [coordenação do modo persistente](durable.go)
-e [armazenamento JSON](storage.go).
+e [armazenamento JSON](storage.go) · [validação JSON estrita](strict_json.go).
 
 A [API HTTP](main.go) emite, chama e encerra senhas; os
 [relatórios](reports.go) leem a fila sem alterá-la. Com `QUEUE_FILE`,
@@ -103,7 +106,7 @@ a API retorna HTTP 409 sem mudar a fila. O nome usa a mesma validação de
 `/call`; um nome inválido retorna HTTP 400. Sem esse campo, o comportamento
 anterior permanece igual.
 
-Nomes de guichê em `/call` e `/transfer` são normalizados (espaços nas extremidades removidos) e devem conter **1 a 64 caracteres Unicode, sem caracteres de controle**. A validação é a mesma das operações em lote: nomes inválidos retornam HTTP 400 sem chamar ou transferir senhas. Conflitos legítimos de ocupação continuam retornando 409. Objetos JSON de entrada são limitados a **2.048 bytes**, com rejeição explícita de qualquer conteúdo excedente (incluindo espaços após o objeto); requisições recusadas não modificam a fila. As operações com JSON (individuais e em lote) recusam campos duplicados, inclusive variações de maiúsculas/minúsculas do mesmo campo, e UTF-8 inválido antes de aplicar mudanças. Essa checagem de UTF-8 valida os bytes recebidos; escapes Unicode isolados de surrogate mantêm a substituição por U+FFFD do decodificador Go, enquanto pares de escapes válidos continuam suportados.
+Nomes de guichê em `/call` e `/transfer` são normalizados (espaços nas extremidades removidos) e devem conter **1 a 64 caracteres Unicode, sem caracteres de controle**. A validação é a mesma das operações em lote: nomes inválidos retornam HTTP 400 sem chamar ou transferir senhas. Conflitos legítimos de ocupação continuam retornando 409. Objetos JSON de entrada são limitados a **2.048 bytes**, com rejeição explícita de qualquer conteúdo excedente (incluindo espaços após o objeto); requisições recusadas não modificam a fila. As operações com JSON (individuais e em lote) recusam campos duplicados, inclusive variações de maiúsculas/minúsculas do mesmo campo, e UTF-8 inválido antes de aplicar mudanças. A checagem também rejeita escapes Unicode surrogate isolados ou pares inválidos em requisições e snapshots, antes que o decodificador Go substitua dados por U+FFFD. Pares de escapes válidos, barras escapadas e o caractere U+FFFD legítimo continuam suportados. Snapshots legados com escapes inválidos precisam ser revisados antes de restaurar; o original não é sobrescrito.
 
 ## Validacao
 
