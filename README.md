@@ -108,6 +108,10 @@ anterior permanece igual.
 
 Nomes de guichê em `/call` e `/transfer` são normalizados (espaços nas extremidades removidos) e devem conter **1 a 64 caracteres Unicode, sem caracteres de controle**. A validação é a mesma das operações em lote: nomes inválidos retornam HTTP 400 sem chamar ou transferir senhas. Conflitos legítimos de ocupação continuam retornando 409. Objetos JSON de entrada são limitados a **2.048 bytes**, com rejeição explícita de qualquer conteúdo excedente (incluindo espaços após o objeto); requisições recusadas não modificam a fila. As operações com JSON (individuais e em lote) recusam campos duplicados, inclusive variações de maiúsculas/minúsculas do mesmo campo, e UTF-8 inválido antes de aplicar mudanças. A checagem também rejeita escapes Unicode surrogate isolados ou pares inválidos em requisições e snapshots, antes que o decodificador Go substitua dados por U+FFFD. Pares de escapes válidos, barras escapadas e o caractere U+FFFD legítimo continuam suportados. Snapshots legados com escapes inválidos precisam ser revisados antes de restaurar; o original não é sobrescrito.
 
+## Pacote de avaliação local (0.1.0)
+
+O [guia de instalação](docs/INSTALACAO-LOCAL.md) descreve o ZIP executável Linux amd64, hashes, avisos do Go, recuperação e retorno de versão. O CI monta duas cópias idênticas e executa uma fila fictícia a partir do ZIP extraído. Nenhum snapshot, segredo ou dado de cliente é incluído. Consulte o [histórico](CHANGELOG.md). A licença autoral não está declarada; a redistribuição comercial depende da decisão do titular.
+
 ## Validacao
 
 ```bash
