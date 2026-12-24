@@ -80,7 +80,9 @@ func durableHandler(queue *Queue, token, path string) http.Handler {
 			respond(w, http.StatusServiceUnavailable, map[string]string{"erro": "fila indisponivel"})
 			return
 		}
-		staged, err := RestoreQueue(before)
+		// ExportSnapshot emits unique fields and valid UTF-8. External backups
+		// still go through RestoreQueue before they can become live state.
+		staged, err := decodeSnapshot(before)
 		if err != nil {
 			respond(w, http.StatusServiceUnavailable, map[string]string{"erro": "estado da fila invalido"})
 			return
