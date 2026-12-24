@@ -2,7 +2,7 @@
 
 **Navegação** · [Funcionalidades](#funcionalidades) · [Executar](#executar) · [Validacao](#validacao) · [Código e estudo](docs/ENGENHARIA_REVERSA.md)
 
-MVP de senhas para pequenos balcoes de atendimento, implementado em **Go 1.26.11**, apenas com a biblioteca padrao.
+MVP de senhas para pequenos balcoes de atendimento, implementado em **Go 1.26.12**, apenas com a biblioteca padrao.
 
 ## Funcionalidades
 
@@ -37,7 +37,6 @@ flowchart TD
     api -->|"sem QUEUE_FILE: altera"| queue
     api -->|"com QUEUE_FILE: encaminha"| durable
     durable -->|"gravação bem-sucedida: publica"| queue
-    linkStyle default stroke:#8b80ad,stroke-width:2px
     classDef interfaceCard fill:#e5eeff,stroke:#6076a0,color:#172640
     classDef domainCard fill:#e1f3e9,stroke:#527d68,color:#173626
     classDef persistCard fill:#faeedf,stroke:#946f4d,color:#402b19
@@ -104,7 +103,7 @@ a API retorna HTTP 409 sem mudar a fila. O nome usa a mesma validação de
 `/call`; um nome inválido retorna HTTP 400. Sem esse campo, o comportamento
 anterior permanece igual.
 
-Nomes de guichê em `/call` e `/transfer` são normalizados (espaços nas extremidades removidos) e devem conter **1 a 64 caracteres Unicode, sem caracteres de controle**. A validação é a mesma das operações em lote: nomes inválidos retornam HTTP 400 sem chamar ou transferir senhas. Conflitos legítimos de ocupação continuam retornando 409. Objetos JSON de entrada são limitados a **2.048 bytes**, com rejeição explícita de qualquer conteúdo excedente (incluindo espaços após o objeto); requisições recusadas não modificam a fila.
+Nomes de guichê em `/call` e `/transfer` são normalizados (espaços nas extremidades removidos) e devem conter **1 a 64 caracteres Unicode, sem caracteres de controle**. A validação é a mesma das operações em lote: nomes inválidos retornam HTTP 400 sem chamar ou transferir senhas. Conflitos legítimos de ocupação continuam retornando 409. Objetos JSON de entrada são limitados a **2.048 bytes**, com rejeição explícita de qualquer conteúdo excedente (incluindo espaços após o objeto); requisições recusadas não modificam a fila. As operações com JSON (individuais e em lote) recusam campos duplicados, inclusive variações de maiúsculas/minúsculas do mesmo campo, e UTF-8 inválido antes de aplicar mudanças. Essa checagem de UTF-8 valida os bytes recebidos; escapes Unicode isolados de surrogate mantêm a substituição por U+FFFD do decodificador Go, enquanto pares de escapes válidos continuam suportados.
 
 ## Validacao
 
@@ -178,7 +177,7 @@ O metodo Go `RestoreQueue([]byte)` restaura um snapshot validado (versao 1), pre
 - Senhas concluidas, ausentes ou canceladas nao podem ser chamadas novamente.
 - Transferencias, cancelamentos e devolucoes usam a mesma exclusao mutua da fila.
 - Identificadores de senhas nunca sao reutilizados; a paginacao e limitada a 100 registros.
-- Snapshot rejeita IDs fora de ordem, estados invalidos, guiches ativos duplicados, guichês fora do limite de caracteres, campos inesperados e arquivos acima de 5 MiB. Senhas aguardando ou canceladas não podem ocupar guichês; atendimentos chamados e concluídos precisam ter guichê válido.
+- Snapshot rejeita IDs fora de ordem, estados invalidos, guiches ativos duplicados, guichês fora do limite de caracteres, campos inesperados ou duplicados (inclusive variações de caixa), UTF-8 inválido e arquivos acima de 5 MiB. Um snapshot ambíguo nunca é usado para recuperar a fila. Senhas aguardando ou canceladas não podem ocupar guichês; atendimentos chamados e concluídos precisam ter guichê válido.
 - Endpoints de escrita exigem Bearer quando API_TOKEN estiver configurado; sem token, o servidor so aceita escuta em loopback.
 - Para multiplas instancias, persistencia transacional e coordenacao distribuida ainda sao necessarias.
 

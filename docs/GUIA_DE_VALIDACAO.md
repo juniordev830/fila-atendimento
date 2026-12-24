@@ -17,6 +17,7 @@ Em outra janela, consultar `http://127.0.0.1:8080` pelos exemplos documentados n
 - Concorrência ao chamar a mesma senha, sem atendimento duplicado.
 - Finalização vs ausência, histórico e emissão em lote.
 - Falha de persistência, restauração parcial e relatório de fila vazia.
+- JSON de requisição ou snapshot com campo duplicado/alias de caixa ou UTF-8 inválido: rejeição antes de aplicar mudanças, preservando a fila e o último snapshot.
 - Cabeçalhos de segurança e limites de requisição no endpoint local.
 
 ## Evolução

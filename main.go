@@ -125,6 +125,9 @@ func readObject(r *http.Request, out any) error {
 	if len(body) > 2048 {
 		return errors.New("JSON excede 2048 bytes")
 	}
+	if err := rejectAmbiguousJSON(body); err != nil {
+		return err
+	}
 	dec := json.NewDecoder(bytes.NewReader(body))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(out); err != nil {

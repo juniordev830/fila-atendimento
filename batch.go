@@ -207,6 +207,7 @@ func (q *Queue) ApplyBatch(actions []BatchAction, dryRun bool) (BatchResult, err
 func decodeBatchRequest(body io.Reader) (BatchRequest, error) {
     data, err := io.ReadAll(io.LimitReader(body, maxBatchBody+1))
     if err != nil || len(data) > maxBatchBody { return BatchRequest{}, ErrInvalidBatchAction }
+    if err := rejectAmbiguousJSON(data); err != nil { return BatchRequest{}, ErrInvalidBatchAction }
     decoder := json.NewDecoder(bytes.NewReader(data))
     decoder.DisallowUnknownFields()
     var request BatchRequest
