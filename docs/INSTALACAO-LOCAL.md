@@ -44,3 +44,20 @@ sequência, mas não prova igualdade dos estados. Preserve todos os originais.
 Não use mais de uma instância para o mesmo arquivo nem tente restaurar
 sobre a fila em execução. Sem frontend, autenticação individual ou
 validação de ambiente de produção. Distribuição comercial pendente.
+
+## Medição local de latência
+
+Medição com o executável Linux amd64 compilado com Go 1.26.12, em
+computador de nuvem, um único processo, HTTP serial em loopback, snapshot
+persistente e senhas fictícias. Percentis e máximo em milissegundos:
+
+| Operação | Amostras | p50 | p95 | Máximo |
+|---|---:|---:|---:|---:|
+| Emissão das primeiras 100 senhas | 100 | 0,94 | 3,17 | 4,21 |
+| Consulta com 100 senhas | 30 | 0,71 | 3,18 | 4,40 |
+| Emissão das senhas 101–1.000 | 900 | 1,25 | 2,77 | 12,88 |
+| Consulta com 1.000 senhas | 30 | 0,57 | 0,87 | 1,38 |
+
+O snapshot mediu 2.931 bytes com 100 senhas e 29.933 bytes com 1.000.
+São resultados observados em uma execução isolada; não constituem teste
+de carga concorrente, SLA, garantia de desempenho nem validação de produção.
