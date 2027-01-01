@@ -2,7 +2,7 @@
 
 ## Objetivo e fluxo
 
-API de senhas, balcões, transições e relatórios. Queue concentra emissão e atendimento. queue_extensions.go acrescenta transições, durable.go adapta a persistência, e reports.go agrupa consultas e exportação.
+API de senhas, balcões, transições e relatórios. Queue concentra emissão e atendimento. queue_extensions.go acrescenta transições, durable.go adapta a persistência, e reports.go agrupa consultas e exportação detalhada; report_summary_csv.go reutiliza o resumo limitado e consistente para fornecer totais CSV sem identificadores de senhas ou guichês.
 
 **Tecnologias identificadas** · Go.
 

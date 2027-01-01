@@ -56,8 +56,9 @@ def main():
         env = {k: os.environ[k] for k in ("PATH", "LANG", "LC_ALL") if k in os.environ}
         env.update(ADDR=f"127.0.0.1:{port}", API_TOKEN=token, QUEUE_FILE=str(snapshot))
 
-        def call(path, method="GET", payload=None, auth=True):
+        def call(path, method="GET", payload=None, auth=True, extra_headers=None):
             headers = {"Authorization": "Bearer " + token} if auth else {}
+            headers.update(extra_headers or {})
             if payload is not None:
                 headers["Content-Type"] = "application/json"
             request = urllib.request.Request(base + path, method=method, headers=headers,
@@ -76,8 +77,9 @@ def main():
                 proc.kill()
                 proc.wait()
 
-        def start(strict, path=snapshot):
+        def start(strict, path=snapshot, authenticated=True):
             proc = subprocess.Popen([binary], cwd=app, env={**env, "QUEUE_FILE": str(path),
+                                    "API_TOKEN": token if authenticated else "",
                                     "QUEUE_REQUIRE_EXISTING": str(strict)},
                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             try:
@@ -99,10 +101,20 @@ def main():
         try:
             assert call("/tickets", auth=False)[0] == 401
             assert call("/tickets", "POST", auth=False)[0] == 401
+            browser = {"Origin": "https://foreign.invalid", "Sec-Fetch-Site": "cross-site"}
+            assert call("/tickets", "POST", extra_headers=browser)[0] == 403
+            assert call("/tickets", "POST", auth=False, extra_headers=browser)[0] == 401
+            assert json.loads(call("/tickets")[1]) == []
             assert call("/tickets", "POST")[0] == 201
             assert call("/tickets", "POST")[0] == 201
             assert call("/call", "POST", {"desk": "ficticio-1"})[0] == 200
             status, before = call("/tickets")
+            assert call("/reports/summary.csv", auth=False)[0] == 401
+            persisted = snapshot.read_bytes()
+            assert call("/reports/summary.csv") == (200, b"status,count\nwaiting,1\ncalled,1\ncompleted,0\nabsent,0\ncancelled,0\n")
+            assert call("/reports/summary.csv?desk=ficticio-1") == (200, b"status,count\nwaiting,0\ncalled,1\ncompleted,0\nabsent,0\ncancelled,0\n")
+            assert call("/reports/summary.csv?desk=ficticio-1&desk=other")[0] == 400
+            assert snapshot.read_bytes() == persisted
             assert status == 200
             exported, raw = call("/export")
             assert exported == 200
@@ -131,6 +143,39 @@ def main():
         finally:
             stop(process)
         assert backup.read_bytes() == raw
+        # The token-free demo must reject cross-origin writes (and foreign Host
+        # names even on a same-origin request) without consuming IDs or saving.
+        local_snapshot = data / "local-demo.json"
+        process = start(0, local_snapshot, authenticated=False)
+        try:
+            original = local_snapshot.read_bytes()
+            assert call("/tickets", "POST", auth=False, extra_headers=browser)[0] == 403
+            assert call("/tickets", "POST", auth=False, extra_headers={
+                "Host": "foreign.invalid", "Origin": "http://foreign.invalid",
+                "Sec-Fetch-Site": "same-origin",
+            })[0] == 403
+            assert local_snapshot.read_bytes() == original
+            assert json.loads(call("/tickets", "POST", auth=False, extra_headers={
+                "Origin": base, "Sec-Fetch-Site": "same-origin",
+            })[1])["id"] == 1
+            assert json.loads(call("/tickets", "POST", auth=False)[1])["id"] == 2
+        finally:
+            stop(process)
+        # Check the real extracted command on synthetic aliases and a FIFO.
+        alias = data / "alias.json"
+        broken = data / "broken.json"
+        fifo = data / "pipe.json"
+        alias.symlink_to(backup)
+        broken.symlink_to(data / "absent.json")
+        os.mkfifo(fifo, 0o600)
+        for special in (alias, broken, fifo):
+            checked = subprocess.run([binary, "--check-snapshot", special], cwd=app,
+                                     env=env, capture_output=True, timeout=5)
+            assert checked.returncode != 0
+        failed = subprocess.run([binary], cwd=app, env={**env, "QUEUE_FILE": str(broken),
+                                "QUEUE_REQUIRE_EXISTING": "0"}, capture_output=True, timeout=5)
+        assert failed.returncode and broken.is_symlink() and not broken.exists()
+        assert alias.is_symlink() and backup.read_bytes() == raw
         missing = data / "missing.json"
         failed = subprocess.run([binary], cwd=app, env={**env, "QUEUE_FILE": str(missing),
                                 "QUEUE_REQUIRE_EXISTING": "1"}, capture_output=True, timeout=5)
@@ -138,7 +183,7 @@ def main():
         assert contents == {p.relative_to(app): hashlib.sha256(p.read_bytes()).hexdigest()
                             for p in app.rglob("*") if p.is_file()}
         print(f"ZIP reproducivel: {archives[0].stat().st_size} bytes sha256={digest}; "
-              "HTTP autenticacao, emissao, chamada, backup, restart, restore, sequencia e arquivos intactos.")
+              "HTTP autenticacao, origem/Host, emissao, chamada, backup, restart, restore, sequencia e arquivos intactos.")
 
 
 if __name__ == "__main__":

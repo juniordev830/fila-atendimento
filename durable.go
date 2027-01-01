@@ -65,9 +65,9 @@ func changedQueueState(live, staged *Queue) bool {
 // implemented.
 func durableHandler(queue *Queue, token, path string) http.Handler {
 	var writes sync.Mutex
-	readHandler := secureHandler(queue, token)
+	readHandler := newHandler(queue)
 
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	stagingHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			readHandler.ServeHTTP(w, r)
 			return
@@ -89,7 +89,7 @@ func durableHandler(queue *Queue, token, path string) http.Handler {
 		}
 
 		recorder := httptest.NewRecorder()
-		secureHandler(staged, token).ServeHTTP(recorder, r)
+		newHandler(staged).ServeHTTP(recorder, r)
 		if recorder.Code >= 200 && recorder.Code < 300 && changedQueueState(queue, staged) {
 			if err := staged.SaveSnapshotFile(path); err != nil {
 				respond(w, http.StatusServiceUnavailable, map[string]string{"erro": "falha ao persistir a operacao"})
@@ -109,4 +109,5 @@ func durableHandler(queue *Queue, token, path string) http.Handler {
 		w.WriteHeader(recorder.Code)
 		_, _ = w.Write(recorder.Body.Bytes())
 	})
+	return authorizeHandler(protectBrowserWrites(stagingHandler), token)
 }

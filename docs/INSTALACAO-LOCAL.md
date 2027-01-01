@@ -27,13 +27,24 @@ Use somente diretório privado separado para dados e credenciais:
 
 Em outro terminal, com o mesmo token mantido em segredo, teste a rota
 `/health` e a rota autenticada `/tickets` (GET consulta, POST emite).
+A credencial é verificada antes da preparação do snapshot de escrita.
+Escritas de navegador de outra origem retornam 403 sem modificar o estado,
+mesmo no modo sem token. Sem token, o Host também precisa ser localhost ou
+um endereço loopback; clientes curl locais continuam funcionando. Essas
+barreiras não autenticam processos locais e não substituem Bearer ou TLS.
+Para planilhas, `GET /reports/summary.csv` exporta apenas totais por status,
+sem IDs ou nomes de guichês, com filtros opcionais de intervalo e guichê.
+Os recortes pequenos podem revelar informações por inferência; não é anonimização.
 Não exponha porta nem reutilize token; não há autorização por operador.
 
 ## Backup, atualização, retorno
 
 Pare o processo, confira `./fila-atendimento --check-snapshot "$QUEUE_FILE"`
 e copie os bytes para novo arquivo privado, sem sobrescrever backups.
-O snapshot é JSON sem criptografia; não inclua dados pessoais em nomes de guichês.
+Use snapshots como arquivos regulares; links simbólicos finais e arquivos
+especiais são recusados antes de leitura ou substituição. O diretório pai
+deve ser confiável, pois as verificações não impedem trocas adversariais
+concorrentes do caminho. O snapshot é JSON sem criptografia; não inclua dados pessoais em nomes de guichês.
 Em reinícios configure `QUEUE_REQUIRE_EXISTING=1` para impedir criação
 acidental de uma fila vazia. Antes de alterar versão, preserve executável,
 avisos, snapshot íntegro e manifesto. Teste a nova versão em diretório
