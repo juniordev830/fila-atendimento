@@ -18,8 +18,10 @@ MVP de senhas para pequenos balcoes de atendimento, implementado em **Go 1.26.12
 flowchart TD
     client(["Cliente HTTP"])
     subgraph interface ["Interface HTTP"]
+        auth("Host local sem token + Bearer<br/>security.go")
+        browser("Proteção de origem do navegador<br/>security.go")
         api("Rotas HTTP<br/>main.go + queue_extensions.go")
-        reports("Relatórios e totais<br/>reports.go")
+        reports("Relatórios e totais<br/>reports.go + report_summary_csv.go")
         strict("Validação JSON estrita<br/>strict_json.go")
         api -->|"valida corpos JSON"| strict
         api -->|"registra consultas"| reports
@@ -35,16 +37,19 @@ flowchart TD
         storage <-->|"lê e grava"| file
         storage -->|"valida snapshots"| strict
     end
-    client -->|"envia requisições"| api
+    client -->|"envia requisições"| auth
+    auth -->|"autorização válida"| browser
+    browser -->|"leituras / modo em memória"| api
+    browser -->|"POST permitido no modo persistente"| durable
+    durable -->|"executa rota sobre cópia privada"| api
     reports -->|"consulta sem alterar"| queue
-    api -->|"sem QUEUE_FILE: altera"| queue
-    api -->|"com QUEUE_FILE: encaminha"| durable
+    api -->|"opera na fila atual ou na cópia"| queue
     durable -->|"gravação bem-sucedida: publica"| queue
     classDef interfaceCard fill:#e5eeff,stroke:#6076a0,color:#172640
     classDef domainCard fill:#e1f3e9,stroke:#527d68,color:#173626
     classDef persistCard fill:#faeedf,stroke:#946f4d,color:#402b19
     classDef externalCard fill:#f6e6f2,stroke:#8b6486,color:#3d243b
-    class api,reports,strict interfaceCard
+    class auth,browser,api,reports,strict interfaceCard
     class queue domainCard
     class durable,storage,file persistCard
     class client externalCard
@@ -207,9 +212,32 @@ Para atender outros dispositivos, configure `API_TOKEN` e use um certificado val
 ADDR=0.0.0.0:8080 TLS_CERT_FILE=/caminho/cert.pem TLS_KEY_FILE=/caminho/chave.pem go run .
 ```
 
-Com token configurado, todas as rotas exceto `GET /health` exigem o cabecalho `Authorization: Bearer <token>`. Credenciais incorretas recebem HTTP 401 e `WWW-Authenticate: Bearer`. O token nao aparece em logs nem respostas. A comparacao utiliza `crypto/subtle`.
+Com token configurado, todas as rotas exceto `GET /health` exigem o cabecalho `Authorization: Bearer <token>`. Credenciais incorretas recebem HTTP 401 e `WWW-Authenticate: Bearer`. O token nao aparece em logs nem respostas. A comparacao utiliza `crypto/subtle`. A autenticacao ocorre antes de adquirir o bloqueio de escrita ou serializar a fila persistida: requisicoes sem credencial, incorretas ou com cabecalhos duplicados recebem 401 mesmo se o snapshot estiver indisponivel.
 
 Fora de loopback, configure `API_TOKEN`, `TLS_CERT_FILE` e `TLS_KEY_FILE`. Quando um proxy reverso confiavel na mesma maquina termina HTTPS, mantenha `ADDR=127.0.0.1:8080` e configure `API_TOKEN` também.
+
+### Proteção contra escritas de outra origem
+
+Em ambos os modos (memória e persistência), requisições de escrita do
+navegador vindas de outra origem retornam **HTTP 403**, sem emitir senhas,
+consumir IDs ou salvar snapshots. A API usa
+[`http.CrossOriginProtection`](https://pkg.go.dev/net/http#CrossOriginProtection)
+do próprio Go, verificando `Sec-Fetch-Site` ou `Origin` antes da operação de
+fila e após uma eventual autenticação Bearer. Isso protege inclusive a
+demonstração local contra requisições de páginas de outros sites.
+Requisições no mesmo contexto de origem e clientes CLI sem esses cabeçalhos
+continuam funcionando; consultas seguras não são bloqueadas por essa
+verificação. O executável sem `API_TOKEN` também recusa nomes não loopback
+no cabeçalho `Host`, reduzindo o risco de DNS rebinding. Use `localhost`
+ou um endereço loopback explícito. Clientes com nomes personalizados
+precisam configurar o token.
+
+Essa proteção não autentica processos locais, não impede falsificação
+dos cabeçalhos por clientes não navegador e não substitui Bearer, TLS
+ou controle de acesso. Um proxy confiável deve preservar o Host original
+para a checagem de origem em navegadores sem Fetch Metadata. Não configure
+exceções de origem para expor a demonstração.
+
 
 
 ## Checkpoints locais (biblioteca Go)
@@ -230,6 +258,7 @@ QUEUE_FILE=./data/fila.json go run .
 
 - Na primeira inicializacao, o arquivo e criado com permissao `0600` e fila vazia; em reinicios, a mesma fila e recuperada.
 - Por padrão, um arquivo ausente cria uma fila vazia. Arquivos corrompidos ou inacessíveis impedem a inicialização.
+- Use arquivos regulares para snapshots: links simbólicos finais (mesmo quebrados), diretórios e arquivos especiais são recusados antes de leitura ou substituição. O diretório pai deve ser privado e confiável; a verificação não protege contra troca adversarial do caminho durante a operação.
 - Depois de criar e conferir o primeiro snapshot, configure `QUEUE_REQUIRE_EXISTING=1` nos reinícios. Se o arquivo sumir (por exemplo, por volume não montado ou caminho errado), o servidor não inicia nem cria uma fila nova. Esse modo exige `QUEUE_FILE`. Use `0` ou deixe a variável ausente apenas quando quiser manter o comportamento padrão.
 - POSTs são processados sequencialmente sobre uma cópia isolada. Apenas operações que alteram a fila gravam o snapshot. Se essa gravação falhar, a API responde **503** sem publicar a cópia em memória; pedidos inválidos não são persistidos.
 - O modo `dry_run` de lotes não altera senhas, não consome IDs e não grava o snapshot.
@@ -303,6 +332,9 @@ curl 'http://127.0.0.1:8080/reports/summary?from_id=1&to_id=100'
 # Volume por guiche, com paginacao ordenada
 curl 'http://127.0.0.1:8080/reports/desks?offset=0&limit=20'
 
+# CSV agregado sem identificadores de senhas ou guichês
+curl 'http://127.0.0.1:8080/reports/summary.csv?from_id=1&to_id=100&desk=A' -o fila-resumo.csv
+
 # Exportacao CSV de senhas concluidas no guiche A dentro do intervalo
 curl 'http://127.0.0.1:8080/reports/export.csv?from_id=1&to_id=100&status=completed&desk=A' -o fila.csv
 ```
@@ -315,7 +347,8 @@ curl 'http://127.0.0.1:8080/reports/export.csv?from_id=1&to_id=100&status=comple
   Para priorizar guichês pelo número de ausências, use `sort=absent`.
   O recorte considera o último guichê associado à senha e ordena antes da
   paginação, com desempate pelo nome.
-- O CSV aceita um `status` opcional: `waiting`, `called`, `completed`, `absent` ou `cancelled`. Combine com o intervalo de IDs; sem correspondencias o CSV retorna apenas o cabecalho. Sem o filtro, exporta todos os status.
+- `GET /reports/summary.csv` fornece apenas `status,count`, com cinco linhas em ordem fixa, incluindo totais zero. Aceita `from_id`, `to_id` e `desk`, sem ecoar os filtros ou identificadores; usa a mesma cópia consistente e limite do resumo JSON. Não aceita `status` nem paginação. Sem correspondência, todos os totais são zero. Corresponde ao estado atual, não ao histórico; agregação reduz a exposição, mas não garante anonimato em recortes pequenos.
+- O CSV detalhado aceita um `status` opcional: `waiting`, `called`, `completed`, `absent` ou `cancelled`. Combine com o intervalo de IDs; sem correspondencias o CSV retorna apenas o cabecalho. Sem o filtro, exporta todos os status.
 - O CSV também aceita um único `desk`. Compara o guichê registrado no estado atual da senha, sem consultar o histórico de transferências. A comparação é exata (inclusive maiúsculas e minúsculas) após remover espaços das pontas. Guichê vazio ou inválido retorna HTTP 400. O filtro pode ser combinado com `status` e o intervalo.
 - No maximo **10.000 senhas** podem ser processadas em cada relatorio. O CSV aplica esse limite ao intervalo antes dos filtros de status e guichê e retorna HTTP 422 se ele for excedido.
 - O resumo também aceita `desk` com as mesmas regras de comparação do CSV, combinado com o intervalo de IDs. Os totais e a taxa consideram só as senhas do guichê selecionado. Guichê sem senhas retorna totais zerados. O limite de 10.000 senhas é aplicado antes do filtro.

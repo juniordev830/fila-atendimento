@@ -237,6 +237,9 @@ func main() {
 		handler = durableHandler(queue, token, path)
 		log.Print("persistencia ativada: operacoes confirmadas somente apos salvar snapshot")
 	}
+	if token == "" {
+		handler = localHostHandler(handler)
+	}
 	server := newHTTPServer(addr, handler)
 	if certFile != "" {
 		fmt.Printf("Fila de Atendimento em https://%s\n", addr)

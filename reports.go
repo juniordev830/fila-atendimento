@@ -177,6 +177,7 @@ func reportDeskFilter(query url.Values)(string,error){
 }
 
 func registerReportRoutes(q *Queue,mux *http.ServeMux){
+ registerSummaryCSV(q,mux)
  mux.HandleFunc("/reports/summary",func(w http.ResponseWriter,r *http.Request){
   if r.Method!=http.MethodGet{badMethod(w);return}
   query,err:=url.ParseQuery(r.URL.RawQuery)

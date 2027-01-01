@@ -65,7 +65,11 @@ func validateTLSConfig(addr, certFile, keyFile string) error {
 // secureHandler leaves only the health probe public when API_TOKEN is set.
 // The bearer credential is never included in responses or logs.
 func secureHandler(q *Queue, token string) http.Handler {
-    inner := newHandler(q)
+    return authorizeHandler(protectBrowserWrites(newHandler(q)), token)
+}
+
+// authorizeHandler runs before any queue access, including durable staging.
+func authorizeHandler(inner http.Handler, token string) http.Handler {
     if token == "" {
         return inner
     }
@@ -81,6 +85,38 @@ func secureHandler(q *Queue, token string) http.Handler {
         if len(values) != 1 || subtle.ConstantTimeCompare([]byte(values[0]), expected) != 1 {
             w.Header().Set("WWW-Authenticate", "Bearer")
             respond(w, http.StatusUnauthorized, map[string]string{"erro": "credencial obrigatoria"})
+            return
+        }
+        inner.ServeHTTP(w, r)
+    })
+}
+
+// protectBrowserWrites rejects unsafe browser requests from other origins
+// before they can reach queue operations. Use the standard library's
+// Fetch Metadata and Origin checks; do not configure bypasses.
+func protectBrowserWrites(inner http.Handler) http.Handler {
+    protection := http.NewCrossOriginProtection()
+    protection.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+        w.Header().Set("Cache-Control", "no-store")
+        respond(w, http.StatusForbidden, map[string]string{"erro": "origem de navegador nao permitida"})
+    }))
+    return protection.Handler(inner)
+}
+
+// localHostHandler protects the token-free HTTP server against nonlocal
+// Host names (including names resolving to loopback through DNS rebinding).
+// Trusted clients using a custom hostname must configure API_TOKEN.
+func localHostHandler(inner http.Handler) http.Handler {
+    return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+        host := r.Host
+        if parsed, _, err := net.SplitHostPort(host); err == nil {
+            host = parsed
+        } else if strings.HasPrefix(host, "[") && strings.HasSuffix(host, "]") {
+            host = host[1:len(host)-1]
+        }
+        if !isLoopbackHost(host) {
+            w.Header().Set("Cache-Control", "no-store")
+            respond(w, http.StatusForbidden, map[string]string{"erro": "host local obrigatorio sem API_TOKEN"})
             return
         }
         inner.ServeHTTP(w, r)
